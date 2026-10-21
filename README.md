@@ -25,6 +25,7 @@
   <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" />
   <img src="https://img.shields.io/badge/Razorpay-0C2451?style=for-the-badge&logo=razorpay&logoColor=white" alt="Razorpay" />
   <img src="https://img.shields.io/badge/n8n-EA4B71?style=for-the-badge&logo=n8n&logoColor=white" alt="n8n" />
+  <img src="https://img.shields.io/badge/Neo4j-008CC1?style=for-the-badge&logo=neo4j&logoColor=white" alt="Neo4j" />
 </p>
 
 <p align="center">
@@ -36,6 +37,7 @@
   <a href="#key-data-flows">Data flows</a> &middot;
   <a href="#ai--agentic-architecture">AI</a> &middot;
   <a href="#price-alerts-optional">Price Alerts</a> &middot;
+  <a href="#knowledge-graph-optional">Knowledge Graph</a> &middot;
   <a href="#api-surface">API</a> &middot;
   <a href="#getting-started">Quickstart</a> &middot;
   <a href="#deployment">Deployment</a> &middot;
@@ -82,6 +84,11 @@ carries order-matching events internally and is never touched by the frontend.
   symbol; evaluated in-process against every synced price tick (never polled), pushed live over
   the existing order SSE stream, and optionally delivered to email/Telegram/Slack via a
   signed-webhook n8n workflow. See [Price Alerts](#price-alerts-optional).
+- **Knowledge graph _(optional, `NEO4J_ENABLED`)_** — a Neo4j projection of
+  companies/sectors/news/research notes, derived from and rebuildable from Postgres, powering
+  `relatedCompanies`/`companyNewsGraph` GraphQL queries and an optional graph-expansion step in the
+  research agent's RAG search. Off by default; nothing else depends on it being up. See
+  [Knowledge Graph](#knowledge-graph-optional).
 
 ## Tech Stack
 
@@ -104,6 +111,7 @@ carries order-matching events internally and is never touched by the frontend.
   <tr><td><b>AI Framework</b></td><td>Spring AI</td></tr>
   <tr><td><b>LLM Provider</b></td><td>Groq (via Spring AI's OpenAI-compatible client)</td></tr>
   <tr><td><b>Vector Store</b></td><td>Qdrant</td></tr>
+  <tr><td><b>Knowledge Graph</b></td><td>Neo4j (Community Edition, plain Bolt driver) — optional, <code>NEO4J_ENABLED</code></td></tr>
   <tr><td><b>Embeddings</b></td><td>Local ONNX (all-MiniLM-L6-v2) — Groq has no embeddings endpoint</td></tr>
   <tr><td><b>Message Broker</b></td><td>Apache Kafka</td></tr>
   <tr><td><b>Database</b></td><td>PostgreSQL (Spring Data JPA + Flyway migrations)</td></tr>
@@ -902,13 +910,50 @@ Run it locally with `docker compose --profile local up` (starts a `local`-profil
 bound to `127.0.0.1:5678`) and set `N8N_ENABLED=true` plus `N8N_WEBHOOK_URL`/`N8N_WEBHOOK_SECRET`
 after importing `n8n/workflows/price-alert.json` — see `docs/n8n-setup.md`.
 
+## Knowledge Graph (optional)
+
+A Neo4j projection of the knowledge base's entities, off by default (`NEO4J_ENABLED=false`) and
+never the source of truth for anything — it is derived from Postgres (and, for news, from the same
+Finnhub ingestion that feeds Qdrant) and can be dropped and rebuilt at any time. Every bean that
+touches Neo4j is individually conditional on the flag, so when it's off, no Bolt connection is ever
+attempted and nothing else degrades.
+
+```mermaid
+graph LR
+    Sector((Sector))
+    C1[Company: AAPL] -->|IN_SECTOR| Sector
+    C2[Company: MSFT] -->|IN_SECTOR| Sector
+    N1[NewsArticle] -->|ABOUT| C1
+    R1[ResearchNote<br/>ownerId: user] -->|MENTIONS| C1
+```
+
+- **Write side** (`GraphSyncService`) — idempotent `MERGE`-only Cypher, hooked into
+  `NewsIngestionService` (company/sector, then that company's news) and
+  `ResearchAgentOrchestrator` (company + the saved `ResearchNote`, which carries `ownerId` for
+  scoping). Every method catches its own failures, so a graph outage can never fail the
+  Postgres/Qdrant write it's piggybacking on.
+- **Read side** (`GraphQueryService`) — parameterized Cypher only; `limit` and `depth` are clamped
+  server-side regardless of what a caller requests, exposed as the `relatedCompanies` and
+  `companyNewsGraph` GraphQL queries (resolve to `[]`, not an error, when the flag is off).
+- **Backfill** — `POST /api/admin/graph/backfill` (admin role required) rebuilds
+  Company/Sector/ResearchNote nodes from Postgres in batches. `NewsArticle` nodes aren't
+  backfillable this way (news lives in Qdrant, not a Postgres table) — they repopulate on the next
+  news sync.
+- **RAG graph expansion** — `KnowledgeBaseService.denseSearchWithGraphExpansion`, gated by its own
+  flag (`quantedge.rag.graph-expansion.enabled`, default off) and wired only into the research
+  agent's `queryKnowledgeBase` tool. Left off pending a real `rag/eval/EvalRunner` comparison with
+  live credentials — see `docs/integration-decisions.md`.
+
+Run it locally with `docker compose --profile local up` (starts a `neo4j` container bound to
+`127.0.0.1:7474`/`7687`) and set `NEO4J_ENABLED=true`.
+
 ## API Surface
 
-| Style       | Used for | Examples                                                                                                                                              |
-| ----------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, create/update/delete alerts                    |
-| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts |
-| **SSE**     | push     | order fill notifications (`OrderStreamController`), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                            |
+| Style       | Used for | Examples                                                                                                                                                                                     |
+| ----------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, create/update/delete alerts, admin graph backfill                                     |
+| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts, related companies, company news graph |
+| **SSE**     | push     | order fill notifications (`OrderStreamController`), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                                                                   |
 
 Kafka is internal only — it carries order-matching events between the backend's own producer and
 consumer and is never exposed to the frontend.
@@ -933,24 +978,27 @@ Spins up PostgreSQL, Redis (via a Serverless-Redis-HTTP sidecar), Zookeeper, and
 
 Create a `.env` file in the repo root (use `.env.example` as a template):
 
-| Concern                  | Variables                                                                                                                    |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Database                 | `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`                                                                     |
-| Redis (Upstash/local)    | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`                                                                         |
-| External market data     | `FINNHUB_API_KEY`, `TWELVE_DATA_API_KEY`, `ALPHA_VANTAGE_API_KEY`                                                            |
-| Kafka (hosted only)      | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`                           |
-| LLM                      | `GROQ_API_KEY` (Groq, via Spring AI's OpenAI-compatible client — see [AI / Agentic Architecture](#ai--agentic-architecture)) |
-| Vector store             | `QDRANT_URL`, `QDRANT_API_KEY`                                                                                               |
-| Auth                     | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                        |
-| Wallet top-up (Razorpay) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (optional, see below)                                    |
-| Price alerts (optional)  | `N8N_ENABLED` (default `false`), `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`                                                     |
+| Concern                    | Variables                                                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Database                   | `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`                                                                     |
+| Redis (Upstash/local)      | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`                                                                         |
+| External market data       | `FINNHUB_API_KEY`, `TWELVE_DATA_API_KEY`, `ALPHA_VANTAGE_API_KEY`                                                            |
+| Kafka (hosted only)        | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`                           |
+| LLM                        | `GROQ_API_KEY` (Groq, via Spring AI's OpenAI-compatible client — see [AI / Agentic Architecture](#ai--agentic-architecture)) |
+| Vector store               | `QDRANT_URL`, `QDRANT_API_KEY`                                                                                               |
+| Auth                       | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                        |
+| Wallet top-up (Razorpay)   | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (optional, see below)                                    |
+| Price alerts (optional)    | `N8N_ENABLED` (default `false`), `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`                                                     |
+| Knowledge graph (optional) | `NEO4J_ENABLED` (default `false`), `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`                                           |
 
 Leave `DATABASE_*`, `UPSTASH_REDIS_*`, and `KAFKA_*` unset to use `docker-compose`'s `local`
 profile defaults instead of hosted services. `RAZORPAY_WEBHOOK_SECRET` requires a public HTTPS URL
 for Razorpay to call — without it, the webhook endpoint refuses requests (503) but the primary
 verify-payment flow (see [wallet top-up flow](#4-wallet-top-up-razorpay-checkout-test-mode)) still
 works standalone. Leave `N8N_ENABLED` unset/`false` to run without alert notifications — alerts
-still fire and push SSE updates either way; see [Price Alerts](#price-alerts-optional).
+still fire and push SSE updates either way; see [Price Alerts](#price-alerts-optional). Leave
+`NEO4J_ENABLED` unset/`false` to run without the knowledge graph entirely — see
+[Knowledge Graph](#knowledge-graph-optional).
 
 ### 3. Repo Layout
 
@@ -1004,8 +1052,11 @@ See [docs/docker.md](docs/docker.md) and [docs/nginx.md](docs/nginx.md).
 
 QuantEdge runs as two stateless containers (Spring Boot backend, Next.js frontend) plus external
 managed services: Neon (Postgres), Upstash (Redis), Aiven (Kafka), Groq, and Qdrant. Price-alert
-notifications (`N8N_ENABLED`) point at n8n Cloud or a self-hosted n8n instance rather than a
-service in `render.yaml` — see `docs/n8n-setup.md`.
+notifications (`N8N_ENABLED`) point at n8n Cloud or a self-hosted n8n instance, and the optional
+knowledge graph (`NEO4J_ENABLED`) points at an external Neo4j instance (AuraDB Free for a managed
+option) — neither is a service in `render.yaml`, since Render's web services use ephemeral disks
+that don't suit either's default persistence. See `docs/n8n-setup.md` and
+`docs/integration-decisions.md`.
 
 | Target                                       | How                                                                              | Guide                            |
 | -------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------- |
@@ -1019,11 +1070,11 @@ deployment guide, along with the one Google redirect URI you must register.
 
 ## Testing
 
-| Layer                  | Command                       | Notes                                                                                                                                                                                                                                 |
-| ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Backend**            | `cd backend && ./mvnw test`   | Runs against the `test`-scoped H2 profile (`application.properties` in `src/test/resources`) — no live Postgres needed. Used by the pre-push Lefthook hook.                                                                           |
-| **Backend (coverage)** | `./mvnw verify`               | Runs Jacoco; `verify` fails the build below the line-coverage floor configured in `backend/pom.xml` (currently 40%, target 80% per the Phase 6 plan). Full-schema integration coverage against real Postgres runs via Testcontainers. |
-| **Frontend**           | `cd frontend && npm run lint` | ESLint (`frontend/eslint.config.mjs`) + Prettier (`frontend/.prettierrc.json`).                                                                                                                                                       |
+| Layer                  | Command                       | Notes                                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Backend**            | `cd backend && ./mvnw test`   | Runs against the `test`-scoped H2 profile (`application.properties` in `src/test/resources`) — no live Postgres needed. Used by the pre-push Lefthook hook.                                                                                                                                                              |
+| **Backend (coverage)** | `./mvnw verify`               | Runs Jacoco; `verify` fails the build below the line-coverage floor configured in `backend/pom.xml` (currently 40%, target 80% per the Phase 6 plan). Full-schema integration coverage against real Postgres (and, for the knowledge graph, a real Neo4j via the Testcontainers `neo4j` module) runs via Testcontainers. |
+| **Frontend**           | `cd frontend && npm run lint` | ESLint (`frontend/eslint.config.mjs`) + Prettier (`frontend/.prettierrc.json`).                                                                                                                                                                                                                                          |
 
 Git hooks (Lefthook, `lefthook.yml`) run linting and the fast backend test suite automatically on
 commit/push; commit messages are checked against `commitlint.config.js`

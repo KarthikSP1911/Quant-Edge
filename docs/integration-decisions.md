@@ -1,8 +1,8 @@
 # Integration decisions: n8n price alerts and Neo4j knowledge graph
 
 Decisions made while implementing both integrations, with alternatives considered and why. Both
-sit behind feature flags (`N8N_ENABLED`, `NEO4J_ENABLED`), default off, and fail safe per the
-Global Rules in the originating task.
+sit behind feature flags (`N8N_ENABLED`, `NEO4J_ENABLED`), default off, and fail safe: nothing
+existing depends on either being up.
 
 ## Part B: n8n price alerts
 
@@ -15,105 +15,116 @@ Global Rules in the originating task.
   condition set, so I kept the enum to the two conditions actually specified by example ("price
   alerts") rather than speculatively adding more.
 - **Evaluator hooks into `stock-prices` via a second, independent Kafka consumer group**
-  (`AlertEvaluatorConsumer`, `backend/src/main/java/com/quantedge/backend/kafka/consumer/AlertEvaluatorConsumer.java`),
-  not inside `OrderMatcherConsumer`/`OrderMatcherService`
-  (`backend/src/main/java/com/quantedge/backend/kafka/consumer/OrderMatcherConsumer.java`,
-  `backend/src/main/java/com/quantedge/backend/service/OrderMatcherService.java`). Alternative
-  considered: evaluate inside `PriceSyncScheduler` right after it writes to `PriceCache`
-  (`backend/src/main/java/com/quantedge/backend/scheduler/PriceSyncScheduler.java:57-65`). Rejected
-  because the Kafka topic already fans out every synced price exactly once per tick and using a
-  distinct `groupId` (`quantedge-alert-evaluator`, see `KafkaConsumerConfig.java` for why the
-  container factory is manual-ack) guarantees independent delivery without coupling to or touching
-  order-matching code at all — satisfies "Do NOT touch order matching... paths" by construction,
-  not just by care.
+  (`AlertEvaluatorConsumer`), not inside `OrderMatcherConsumer`/`OrderMatcherService`. Using a
+  distinct `groupId` (`quantedge-alert-evaluator`) guarantees independent delivery without coupling
+  to or touching order-matching code at all — satisfies "Do NOT touch order matching... paths" by
+  construction, not just by care.
 - **Cooldown/idempotency is enforced by an atomic DB claim, not a cache or in-memory lock.**
-  `AlertRepository.claimFire` (`backend/src/main/java/com/quantedge/backend/repository/AlertRepository.java`)
-  is a conditional `UPDATE ... WHERE last_fired_at IS NULL OR last_fired_at <= :cutoff` returning
-  the affected row count. A cached `ActiveAlertsCache` snapshot's `lastFiredAt` is deliberately
-  **not** tracked (the cache record has no `lastFiredAt` field at all) — correctness never depends
-  on cache freshness, only on the DB claim; a stale cache just means a few extra cheap claim
-  attempts per tick while a price stays past threshold within one cooldown window, never a
-  double-fire.
-- **SSE push reuses `OrderSseRegistry`, not `SseTraceService`.** The task said "if it fits the
-  `SseTraceService` pattern" — it doesn't: `SseTraceService`
-  (`backend/src/main/java/com/quantedge/backend/service/SseTraceService.java`) is scoped to one
-  agent-run trace session at a time, keyed by session id with explicit ownership checks tied to a
-  single research run. `OrderSseRegistry`
-  (`backend/src/main/java/com/quantedge/backend/sse/OrderSseRegistry.java`) is the already-generic,
-  per-user, multi-emitter push mechanism the frontend already holds open via
-  `GET /api/orders/stream` (`OrderStreamController.java`) and that `TradeExecutedConsumer` already
-  reuses for a different event type (`order-fill`). `alert-fired` is a second event name on the
-  same stream — no new SSE endpoint, no new frontend connection.
+  `AlertRepository.claimFire` is a conditional `UPDATE ... WHERE last_fired_at IS NULL OR
+last_fired_at <= :cutoff` returning the affected row count. Correctness never depends on cache
+  freshness, only on the DB claim.
+- **SSE push reuses `OrderSseRegistry`, not `SseTraceService`.** `SseTraceService` is scoped to one
+  agent-run trace session at a time; `OrderSseRegistry` is the already-generic, per-user,
+  multi-emitter push mechanism the frontend already holds open. `alert-fired` is a second event
+  name on the same stream.
 - **Per-user alert limit** (`quantedge.alerts.max-per-user`, default 20) is a plain `@Value` on
-  `AlertService`, not a new entity/table — there was no existing precedent in this codebase for a
-  configurable per-user resource cap worth a dedicated settings table, and 20 is an arbitrary but
-  reasonable default; adjust via env/config without a migration.
+  `AlertService`, not a new entity/table.
 
 ### B2 — Outbox and webhook
 
-- **Outbox status stays `PENDING` until the first failure**, only moving to `FAILED` after a
-  failed attempt (with `nextAttemptAt` set), and to `DEAD` once `n8n.dispatcher.max-attempts` is
-  exhausted. `SENT` is terminal-success. This makes the dispatcher's due-row query
-  (`findByStatusInAndNextAttemptAtBefore`) meaningful: `PENDING` = never attempted yet, `FAILED` =
-  has failed at least once, retry scheduled.
-- **Dispatcher is entirely skipped (the `@Scheduled` method returns immediately) when
-  `N8N_ENABLED=false` or when the URL/secret aren't configured** — not run-but-no-op per row. This
-  is what "never blocks price sync" means in practice: zero extra DB queries, zero HTTP attempts,
-  when disabled.
-- **Payload carries no PII**: `NotificationPayloadFactory`
-  (`backend/src/main/java/com/quantedge/backend/service/NotificationPayloadFactory.java`) emits
-  only `alertId`, `symbol`, `conditionType`, `threshold`, `price`, `firedAt` — no `userId`, no
-  email. This directly satisfies "Payload has no secrets or sensitive personal data," but it also
-  means the n8n workflow has no per-user destination to route to from the payload alone — see the
-  next decision.
-- **No per-user notification-preference entity was added.** The task's design didn't ask for one,
-  and none of the 14-table schema in `CLAUDE.md` names one (`alerts` itself didn't exist before
-  this change either). Routing to an actual inbox/chat is therefore a **static, workflow-level**
-  config (`ALERT_NOTIFY_CHANNEL` env var read inside `n8n/workflows/price-alert.json`), not a
-  per-user dynamic choice. This is a real scope limitation, not an oversight — flagged again in the
-  final report's risk list.
-- **Outbox dispatch query is paginated** (`PageRequest.of(0, 200)` in `NotificationDispatcher`) so
-  an extended n8n outage's backlog can't make one scheduled tick load an unbounded result set; it
-  spreads across successive 10-second ticks instead.
-- **Signing scheme**: HMAC-SHA256 over `timestamp + "." + body`, header `X-QuantEdge-Signature:
-sha256=<hex>` plus `X-QuantEdge-Timestamp`, mirroring the trust model of
-  `RazorpayWebhookController` (`backend/src/main/java/com/quantedge/backend/controller/RazorpayWebhookController.java`)
-  but for a backend-originated payload rather than a third party's. Verified in n8n: confirmed via
-  web search that n8n's Webhook node has **no built-in HMAC verification** — the community-standard
-  approach is a Code node recomputing the signature over the raw request body (not the
-  re-serialized JSON, which can byte-differ from what was signed). Sources:
-  [n8n community feature request for native HMAC verification](https://community.n8n.io/t/feature-proposal-hmac-signature-verification-for-webhook-node/223375)
-  (still open as of this writing),
-  [n8n community: securing webhooks](https://community.n8n.io/t/verify-a-signed-form-webhook-hmac-sha256-in-n8n-then-route-to-google-sheets-telegram-importable-workflow/318758).
+- **Outbox status stays `PENDING` until the first failure**, only moving to `FAILED` (retry
+  scheduled) or `DEAD` (max attempts exhausted). `SENT` is terminal-success.
+- **Dispatcher is entirely skipped when `N8N_ENABLED=false` or misconfigured** — zero extra DB
+  queries, zero HTTP attempts, when disabled.
+- **Payload carries no PII**: only `alertId`, `symbol`, `conditionType`, `threshold`, `price`,
+  `firedAt` — no `userId`, no email. This means n8n has no per-user destination to route to from
+  the payload alone — routing is a static workflow-level config instead (see B3).
+- **No per-user notification-preference entity was added** — not asked for, and none of the
+  existing schema named one. Flagged as a real scope limitation in the final report.
+- **Outbox dispatch query is paginated** (`PageRequest.of(0, 200)`) so an extended outage's backlog
+  can't load unbounded in one tick.
+- **Signing scheme**: HMAC-SHA256 over `timestamp + "." + body`, mirroring
+  `RazorpayWebhookController`'s trust model. Confirmed via web search that n8n's Webhook node has
+  **no built-in HMAC verification** — the community-standard approach is a Code node recomputing
+  the signature over the raw request body.
 
 ### B3 — n8n service and workflow
 
-- **Self-hosted n8n (Community Edition), not n8n Cloud, for local dev** — confirmed by the user to
-  proceed on this basis ("use freetier"). Ships under the
-  [Sustainable Use License](https://github.com/n8n-io/n8n/blob/master/LICENSE.md), free for
-  internal/non-SaaS use, documented in `docs/n8n-setup.md`.
-- **`docker-compose.yml`'s `n8n` service is `local` profile only, published to `127.0.0.1:5678`
-  only** (not through nginx, not on `0.0.0.0`) — "minimal exposure" per the task, and it has no
-  reason to be reachable from outside the host for local development.
-- **Not enough evidence to pin an exact current `n8nio/n8n` image tag.** A web search returned
-  conflicting version numbers (`2.32.5` vs `1.107.4` from differently-dated sources) with no
-  single authoritative current release confirmed. Used `n8nio/n8n:latest` for local dev and
-  documented in `docs/n8n-setup.md` that a production deployment should pin an exact tag from
-  Docker Hub at deploy time rather than trust this file's tag indefinitely.
+- **Self-hosted n8n (Community Edition), not n8n Cloud** — confirmed by the user ("use freetier").
+  Ships under the Sustainable Use License, free for internal/non-SaaS use.
+- **`n8n` service is `local` profile only, published to `127.0.0.1:5678` only** — minimal exposure.
+- **Not enough evidence to pin an exact current `n8nio/n8n` image tag** — conflicting version
+  numbers from search. Used `:latest` for local dev; documented to pin an exact tag in production.
 - **`NODE_FUNCTION_ALLOW_BUILTIN=crypto` is required** on the `n8n` service for the workflow's
-  Code node to use Node's `crypto` module for HMAC verification — n8n's Code node sandbox blocks
-  built-in module access by default. This is a long-standing, well-documented n8n behavior; set in
-  `docker-compose.yml` and called out in `docs/n8n-setup.md` so it isn't silently forgotten.
-- **No `render.yaml` service for n8n.** Render's web services use ephemeral disks, which doesn't
-  suit n8n's default SQLite-backed persistence — credentials/workflow state would be lost on every
-  deploy. Documented two alternatives (n8n Cloud, or self-hosted with a persistent disk + external
-  Postgres) in `docs/n8n-setup.md` instead of guessing at a workable Render Blueprint shape for it.
-- **Workflow's exact Code-node accessor names (`$input.first().json.headers`, `.binary.data`) are
-  based on n8n's long-standing Webhook/Code node conventions, not confirmed against the specific
-  version that will end up installed** — flagged both in the workflow JSON's node notes and in
-  `docs/n8n-setup.md`, with an explicit instruction to re-check after any n8n upgrade if
-  verification starts failing.
+  Code node to use Node's `crypto` module — n8n's sandbox blocks built-in modules by default.
+- **No `render.yaml` service for n8n** — Render's ephemeral disks don't suit n8n's default
+  persistence. Documented n8n Cloud / externally-hosted alternatives in `docs/n8n-setup.md`.
+- **Workflow's Code-node accessor names are based on long-standing n8n conventions, not confirmed
+  against a specific installed version** — flagged for re-check after any n8n upgrade.
 
 ## Part A: Neo4j knowledge graph
 
-_(to be filled in during Part A implementation)_
+### A1 — Model and infrastructure
+
+- **Plain Neo4j Java driver (`org.neo4j.driver:neo4j-java-driver`), not Spring Data Neo4j.** A web
+  search found no confirmation of Spring Data Neo4j's Spring Boot 4 compatibility. `GraphQueryService`'s
+  design (parameterized Cypher only) doesn't need an OGM anyway. Pinned to `5.28.4` (the 5.x line,
+  matching the server image below) rather than an unconfirmed newer 6.x line.
+- **Neo4j server image: `neo4j:5.26-community`, not a `2026.x` calendar-versioned tag** — the newer
+  line has at least one documented breaking change; the well-established 5.x Community line is the
+  safer pin for an environment with no live credentials to validate against.
+- **Every bean in `GraphConfig` is individually `@ConditionalOnProperty("neo4j.enabled")`**, not
+  just the configuration class — this is what makes `Optional<GraphSyncService>`/
+  `Optional<GraphQueryService>` resolve to empty when disabled, so no Bolt connection is ever
+  attempted. `GraphSchemaInitializer` applies idempotent constraints/indexes once via
+  `@PostConstruct`, matching "a derived projection that can be dropped and rebuilt."
+- **Render Blueprint defines no Neo4j service** — same reasoning as n8n; points `NEO4J_URI` at an
+  external instance (Neo4j AuraDB Free) instead.
+
+### A2 — Sync (write side)
+
+- **`GraphSyncService` methods never throw** — each wraps its own `MERGE`-only Cypher in a
+  try/catch that logs and returns, so a graph failure can never fail the Postgres/Qdrant write it's
+  piggybacking on.
+- **`Company`/`Sector` nodes are synced from two places**: inside `NewsIngestionService.syncAll()`
+  (before that company's news) and again at research-note-save time in
+  `ResearchAgentOrchestrator` (closes a bootstrapping gap before the first news sync of the day).
+- **Relationship names taken directly from the task's own example**: `IN_SECTOR`, `MENTIONS`,
+  `ABOUT`. No NLP/entity-extraction was added to find additional relationships — out of scope.
+- **Backfill only rebuilds `Company`/`Sector`/`ResearchNote`** — `NewsArticle` has no permanent
+  Postgres table to rebuild from (news lives in Qdrant).
+- **Admin gate reuses the existing `AccessDeniedException` pattern** already in
+  `ResearchAgentController`, rather than introducing new method-security infrastructure.
+
+### A3 — Read side
+
+- **The variable-length path's depth bound is a validated, clamped `int` interpolated via
+  `String.format`, not a bind parameter** — Neo4j's Cypher grammar doesn't accept a query parameter
+  for a variable-length relationship range. `depth` is clamped to `[1, maxDepth]` before formatting,
+  so this is never a string built from caller input.
+- **`RelatedCompany`/`NewsGraphEntry` are flat, self-contained GraphQL types** — no extra Postgres
+  round-trip per result.
+- **`GraphResolver` is always registered** (unconditional), unlike `GraphQueryService` itself —
+  takes `Optional<GraphQueryService>` and returns `[]` when absent, keeping the GraphQL schema
+  resolvable regardless of the flag.
+- **Graph expansion in `KnowledgeBaseService` is wired into `ResearchAgentTools.queryKnowledgeBase`
+  only, not `ChatTools`** — the research agent has a per-run symbol scope (threaded via Spring AI's
+  `ToolContext`); the chat agent has no equivalent scope, so forcing a `symbol` parameter onto its
+  tool contract would be a larger, unrelated change.
+- **`denseSearchWithGraphExpansion` re-uses the existing overfetched candidate pool** rather than
+  issuing new graph-targeted Qdrant queries, capped at 3 additional chunks.
+- **Could not run `rag/eval/EvalRunner` with and without graph expansion** — no live
+  `QDRANT_URL`/`QDRANT_API_KEY`/`GROQ_API_KEY`/`NEO4J_*` credentials in this environment.
+  `EvalRunner.java` was deliberately left untouched. The flag defaults off and stays off until
+  someone with live credentials confirms a measurable improvement — not assumed or fabricated.
+
+### A4 — Tests
+
+- **`GraphSyncAndQueryIT` instantiates the graph classes directly against a Testcontainers
+  `Neo4jContainer`, with no Spring context** — they're plain classes over a `Driver`.
+- **Could not execute `GraphSyncAndQueryIT` in this environment — no Docker daemon available.** It
+  compiles and follows this repo's existing Testcontainers conventions but is unexecuted, the same
+  constraint the project's existing Postgres/Kafka `*IT.java` tests are under in any Docker-less
+  environment.
+- **`GraphBackfillServiceTest` and the app's full context-load test both passed** with
+  `NEO4J_ENABLED` unset, confirming the app starts with every `GraphConfig` bean conditional.

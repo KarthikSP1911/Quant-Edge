@@ -261,6 +261,23 @@ type Alert {
     createdAt: String!
 }
 
+# --- Knowledge graph (Neo4j integration, feature flag NEO4J_ENABLED) ---
+# Resolves to an empty list when the flag is off - see GraphResolver.
+
+type RelatedCompany {
+    symbol: String!
+    name: String!
+    hops: Int!
+}
+
+type CompanyNewsGraphEntry {
+    docId: ID!
+    title: String!
+    source: String
+    url: String
+    publishedAt: String
+}
+
 type Query {
     companies: [Company!]!
     company(symbol: String!): Company
@@ -286,4 +303,6 @@ type Query {
     researchNotes(symbol: String): [ResearchNote!]!
     walletTransactions: [WalletTransaction!]!
     alerts: [Alert!]!
+    relatedCompanies(symbol: String!, depth: Int = 2, limit: Int = 10): [RelatedCompany!]!
+    companyNewsGraph(symbol: String!, limit: Int = 10): [CompanyNewsGraphEntry!]!
 }

@@ -18,6 +18,7 @@ Building from scratch. No existing codebase to migrate or reference.
 - **Testing:** JUnit 5, Mockito, Testcontainers
 - **DevOps:** Docker Compose, nginx (single-origin reverse proxy, `nginx/nginx.conf`), Render Blueprint (`render.yaml`)
 - **Workflow automation (optional):** n8n Community Edition, feature-flagged (`N8N_ENABLED`, default off) — delivers price-alert notifications only, see Database section below
+- **Knowledge graph (optional):** Neo4j Community Edition via the plain Bolt driver, feature-flagged (`NEO4J_ENABLED`, default off) — see Database section below
 
 ## API Design Rules
 
@@ -45,6 +46,8 @@ All schema changes go through Flyway migrations. Never hand-edit a migration tha
 `agent_runs`/`agent_steps` back the research agent's plan/act/observe loop (`ResearchAgentOrchestrator`) — durable task state and short/long-term memory for each run, replacing the old in-memory-only SSE trace as the source of truth for what the agent did. See README's "AI / Agentic Architecture" section for the full design.
 
 `alerts` backs user-set price-above/price-below alerts, evaluated in-process against every `stock-prices` Kafka tick (`AlertEvaluationService`, its own consumer group — never touches order matching) with cooldown/no-double-fire enforced by an atomic DB claim, not a cache. `notification_outbox` records each fire in the same transaction and backs the optional n8n webhook delivery (`NotificationDispatcher`): HMAC-SHA256 signed, retried with backoff, gated entirely by `N8N_ENABLED` (default off) — alerts still fire, record, and push a live SSE update with the flag off; only the outbound webhook is affected. This lives outside the 7-phase build plan below — it was added on its own `feature/n8n-price-alerts` branch, and commits use the `n8n` commitlint scope. See README's "Price Alerts" section and `docs/n8n-setup.md`/`docs/integration-decisions.md` for the full design.
+
+A Neo4j knowledge graph (Company/Sector/NewsArticle/ResearchNote nodes) is an optional projection derived from Postgres and Qdrant, feature-flagged (`NEO4J_ENABLED`, default off) and never the source of truth for anything — it can be dropped and rebuilt via an admin-only backfill endpoint. Every bean that touches it is individually conditional on the flag, so disabled means no Bolt connection is ever attempted. It lives outside the 7-phase build plan below — it was added on its own `feature/neo4j-knowledge-graph` branch, and commits use the `neo4j` commitlint scope. See README's "Knowledge Graph" section and `docs/integration-decisions.md` for the full design and the decisions behind it (driver choice, server image pin, why the RAG graph-expansion flag stays off).
 
 ## Branding / Design Tokens
 

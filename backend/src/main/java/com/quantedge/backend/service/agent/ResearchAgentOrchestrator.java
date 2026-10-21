@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -16,6 +17,7 @@ import com.quantedge.backend.config.AgentProposalTools;
 import com.quantedge.backend.config.AgentToolRegistry;
 import com.quantedge.backend.config.AgentToolRegistry.ToolCategory;
 import com.quantedge.backend.config.ReasoningContentSupport;
+import com.quantedge.backend.config.ResearchAgentTools;
 import com.quantedge.backend.entity.AgentRun;
 import com.quantedge.backend.entity.AgentStep;
 import com.quantedge.backend.entity.Company;
@@ -27,6 +29,7 @@ import com.quantedge.backend.enums.AgentStepPhase;
 import com.quantedge.backend.enums.AgentStepStatus;
 import com.quantedge.backend.enums.PendingActionStatus;
 import com.quantedge.backend.exception.CompanyNotFoundException;
+import com.quantedge.backend.graph.GraphSyncService;
 import com.quantedge.backend.repository.AgentRunRepository;
 import com.quantedge.backend.repository.AgentStepRepository;
 import com.quantedge.backend.repository.CompanyRepository;
@@ -130,6 +133,7 @@ public class ResearchAgentOrchestrator {
     private final AgentRunStateMachine stateMachine;
     private final PendingOrderService pendingOrderService;
     private final AgentGuardrailProperties guardrails;
+    private final Optional<GraphSyncService> graphSyncService;
     private final String model;
     private final Double temperature;
     private final Integer maxTokens;
@@ -146,6 +150,7 @@ public class ResearchAgentOrchestrator {
             AgentRunStateMachine stateMachine,
             PendingOrderService pendingOrderService,
             AgentGuardrailProperties guardrails,
+            Optional<GraphSyncService> graphSyncService,
             @Value("${quantedge.ai.groq.model}") String model,
             @Value("${quantedge.ai.groq.temperature}") Double temperature,
             @Value("${quantedge.ai.groq.max-tokens}") Integer maxTokens) {
@@ -160,6 +165,7 @@ public class ResearchAgentOrchestrator {
         this.stateMachine = stateMachine;
         this.pendingOrderService = pendingOrderService;
         this.guardrails = guardrails;
+        this.graphSyncService = graphSyncService;
         this.model = model;
         this.temperature = temperature;
         this.maxTokens = maxTokens;
@@ -224,7 +230,13 @@ public class ResearchAgentOrchestrator {
                 .model(model)
                 .temperature(temperature)
                 .maxTokens(maxTokens)
-                .toolContext(Map.of(AgentProposalTools.CONTEXT_USER, user, AgentProposalTools.CONTEXT_AGENT_RUN, run));
+                .toolContext(Map.of(
+                        AgentProposalTools.CONTEXT_USER,
+                        user,
+                        AgentProposalTools.CONTEXT_AGENT_RUN,
+                        run,
+                        ResearchAgentTools.CONTEXT_SYMBOL,
+                        symbol));
         OpenAiChatOptions toolOptions = optionsBuilder
                 .toolCallbacks(agentToolRegistry.resolve(toolCategories))
                 .build();
@@ -443,6 +455,13 @@ public class ResearchAgentOrchestrator {
                 .generatedBy("AGENT")
                 .build();
         note = researchNoteRepository.save(note);
+        // Company node must exist before the note's MENTIONS relationship can MATCH it - sync
+        // both, in order, rather than assuming a prior news-sync run already created the company.
+        ResearchNote savedNote = note;
+        graphSyncService.ifPresent(gs -> {
+            gs.upsertCompanyWithSector(company);
+            gs.upsertResearchNote(savedNote);
+        });
 
         run.setStepCount(step);
         run.setFinalReportId(note.getId());

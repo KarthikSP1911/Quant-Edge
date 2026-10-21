@@ -63,6 +63,25 @@ services:
     ports:
       - "9092:9092"
 
+  # Neo4j knowledge graph (feature flag NEO4J_ENABLED), local profile only. A derived projection
+  # rebuildable from Postgres - nothing depends on it being up, so it isn't a `depends_on` for
+  # `backend` even when enabled. Community Edition (free, GPLv3).
+  neo4j:
+    image: neo4j:5.26-community
+    profiles: ["local"]
+    environment:
+      NEO4J_AUTH: ${NEO4J_USERNAME:-neo4j}/${NEO4J_PASSWORD:-local-dev-password-change-me}
+    volumes:
+      - neo4j-data:/data
+    ports:
+      - "127.0.0.1:7474:7474" # Browser UI
+      - "127.0.0.1:7687:7687" # Bolt
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7474 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: ./backend
@@ -105,6 +124,10 @@ services:
       N8N_ENABLED: ${N8N_ENABLED:-false}
       N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-}
       N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      NEO4J_ENABLED: ${NEO4J_ENABLED:-false}
+      NEO4J_URI: ${NEO4J_URI:-bolt://neo4j:7687}
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-local-dev-password-change-me}
     ports:
       - "8080:8080"
 
@@ -173,3 +196,4 @@ services:
 volumes:
   postgres-data:
   n8n-data:
+  neo4j-data:

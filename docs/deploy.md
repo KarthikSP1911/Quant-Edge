@@ -38,12 +38,14 @@ Browser ──► frontend (Next.js)  ── proxies /api, /graphql ──► ba
 | Kafka                       | Aiven (SASL_SSL)                                  | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD` |
 | LLM / vectors / market data | Groq, Qdrant, Finnhub, Twelve Data, Alpha Vantage | see `.env.example`                                                      |
 | Price alerts (optional)     | n8n Cloud or a self-hosted n8n instance           | `N8N_ENABLED=true`, `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`             |
+| Knowledge graph (optional)  | Neo4j AuraDB Free (or any Neo4j 5.x instance)     | `NEO4J_ENABLED=true`, `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`   |
 
 Render has no managed Kafka or Upstash-style Redis, which is why those stay external. Price-alert
-webhook delivery is off by default (`N8N_ENABLED=false`) and has no service in `render.yaml` —
-Render's web services use ephemeral disks, which doesn't suit n8n's default persistence, so point
-it at n8n Cloud or an externally hosted instance if you enable it. See `docs/n8n-setup.md`. Render's own
-Postgres gives a `postgres://` URL; convert it to
+webhook delivery and the knowledge graph are both off by default (`N8N_ENABLED=false`,
+`NEO4J_ENABLED=false`) and have no service in `render.yaml` — Render's web services use ephemeral
+disks, which doesn't suit either's default persistence, so point them at n8n Cloud / an external
+Neo4j instance if you enable them. See `docs/n8n-setup.md` and README's "Knowledge Graph" section.
+Render's own
 `jdbc:postgresql://<host>:5432/<db>?sslmode=require` and pass the user and password separately.
 Flyway migrations run on backend startup.
 
