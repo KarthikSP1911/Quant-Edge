@@ -2,6 +2,7 @@ package com.quantedge.backend.config;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.quantedge.backend.cache.IndicatorCache;
@@ -9,13 +10,16 @@ import com.quantedge.backend.cache.NewsCache;
 import com.quantedge.backend.external.AlphaVantageClient;
 import com.quantedge.backend.external.FinnhubClient;
 import com.quantedge.backend.external.dto.FinnhubNewsResponse;
+import com.quantedge.backend.graph.GraphQueryService;
 import com.quantedge.backend.rag.retrieval.KnowledgeBaseService;
 import com.quantedge.backend.rag.retrieval.KnowledgeChunkResult;
 import com.quantedge.backend.service.StockDetailService;
 import com.quantedge.backend.service.agent.RetryingToolExecutor;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +38,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class ResearchAgentTools {
 
+    /** Populated by {@code ResearchAgentOrchestrator} on the run's {@code OpenAiChatOptions} toolContext. */
+    public static final String CONTEXT_SYMBOL = "symbol";
+
     private final StockDetailService stockDetailService;
     private final FinnhubClient finnhubClient;
     private final AlphaVantageClient alphaVantageClient;
@@ -42,6 +49,8 @@ public class ResearchAgentTools {
     private final KnowledgeBaseService knowledgeBaseService;
     private final VectorStore knowledgeBaseVectorStore;
     private final RetryingToolExecutor retryingToolExecutor;
+    private final Optional<GraphQueryService> graphQueryService;
+    private final boolean graphExpansionEnabled;
 
     public ResearchAgentTools(
             StockDetailService stockDetailService,
@@ -51,7 +60,9 @@ public class ResearchAgentTools {
             IndicatorCache indicatorCache,
             KnowledgeBaseService knowledgeBaseService,
             @Lazy VectorStore knowledgeBaseVectorStore,
-            RetryingToolExecutor retryingToolExecutor) {
+            RetryingToolExecutor retryingToolExecutor,
+            Optional<GraphQueryService> graphQueryService,
+            @Value("${quantedge.rag.graph-expansion.enabled:false}") boolean graphExpansionEnabled) {
         this.stockDetailService = stockDetailService;
         this.finnhubClient = finnhubClient;
         this.alphaVantageClient = alphaVantageClient;
@@ -60,6 +71,8 @@ public class ResearchAgentTools {
         this.knowledgeBaseService = knowledgeBaseService;
         this.knowledgeBaseVectorStore = knowledgeBaseVectorStore;
         this.retryingToolExecutor = retryingToolExecutor;
+        this.graphQueryService = graphQueryService;
+        this.graphExpansionEnabled = graphExpansionEnabled;
     }
 
     @Tool(description = "Get the company profile and fundamentals for a stock symbol.")
@@ -120,12 +133,30 @@ public class ResearchAgentTools {
                     + "memory. Use this when you need historical context, analyst commentary, or background beyond "
                     + "the latest headlines. Results are ranked to favor recent news and include a publishedAt "
                     + "timestamp when known.")
-    public Object queryKnowledgeBase(@ToolParam(description = "Natural-language question to search for") String query) {
+    public Object queryKnowledgeBase(
+            @ToolParam(description = "Natural-language question to search for") String query, ToolContext toolContext) {
         try {
-            return retryingToolExecutor.execute(() ->
-                    (List<KnowledgeChunkResult>) knowledgeBaseService.denseSearch(knowledgeBaseVectorStore, query, 5));
+            return retryingToolExecutor.execute(
+                    () -> (List<KnowledgeChunkResult>) searchKnowledgeBase(query, toolContext));
         } catch (Exception e) {
             return "Error executing queryKnowledgeBase: " + e.getMessage();
         }
+    }
+
+    /**
+     * Graph-expanded search when {@code quantedge.rag.graph-expansion.enabled=true} and Neo4j is
+     * up; plain dense search otherwise - including whenever the flag is off, which is the default
+     * until someone runs the eval harness with real credentials and confirms it helps (see
+     * docs/integration-decisions.md).
+     */
+    private List<KnowledgeChunkResult> searchKnowledgeBase(String query, ToolContext toolContext) {
+        if (graphExpansionEnabled && graphQueryService.isPresent()) {
+            Object symbol = toolContext.getContext().get(CONTEXT_SYMBOL);
+            if (symbol instanceof String symbolStr) {
+                return knowledgeBaseService.denseSearchWithGraphExpansion(
+                        knowledgeBaseVectorStore, graphQueryService.get(), query, symbolStr, 5);
+            }
+        }
+        return knowledgeBaseService.denseSearch(knowledgeBaseVectorStore, query, 5);
     }
 }

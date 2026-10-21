@@ -1,9 +1,15 @@
 package com.quantedge.backend.rag.retrieval;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+import com.quantedge.backend.graph.GraphQueryService;
+import com.quantedge.backend.graph.GraphQueryService.RelatedCompany;
 import com.quantedge.backend.rag.ingest.KnowledgeIngestionService;
 import com.quantedge.backend.rag.ingest.SourceType;
 import org.springframework.ai.document.Document;
@@ -25,6 +31,9 @@ public class KnowledgeBaseService {
     // chunk outside the raw top-K can still surface once boosted, then trim back to topK.
     private static final int RECENCY_FETCH_MULTIPLIER = 3;
 
+    /** Max extra graph-related chunks {@link #denseSearchWithGraphExpansion} may add beyond topK. */
+    private static final int GRAPH_EXPANSION_SLOTS = 3;
+
     private final LlmRerankService llmRerankService;
 
     public KnowledgeBaseService(LlmRerankService llmRerankService) {
@@ -39,6 +48,52 @@ public class KnowledgeBaseService {
         List<KnowledgeChunkResult> boosted =
                 RecencyRanking.boost(results.stream().map(this::toResult).toList());
         return boosted.size() > topK ? boosted.subList(0, topK) : boosted;
+    }
+
+    /**
+     * Additive to {@link #denseSearch}, never a replacement path: re-uses the same overfetched
+     * candidate pool (one extra Qdrant call at most) and, if {@code primarySymbol} has graph
+     * neighbors, lets up to {@value #GRAPH_EXPANSION_SLOTS} chunks about those related companies
+     * back in even if they ranked below {@code topK} on relevance alone. Gated by
+     * {@code quantedge.rag.graph-expansion.enabled} (default off) at the call site - see
+     * docs/integration-decisions.md for why this has not been validated against the eval harness
+     * with real Qdrant/Neo4j credentials, and must stay off until it has.
+     */
+    public List<KnowledgeChunkResult> denseSearchWithGraphExpansion(
+            VectorStore vectorStore,
+            GraphQueryService graphQueryService,
+            String query,
+            String primarySymbol,
+            int topK) {
+        List<KnowledgeChunkResult> primary = denseSearch(vectorStore, query, topK);
+        if (primarySymbol == null || primarySymbol.isBlank()) {
+            return primary;
+        }
+
+        Set<String> relatedSymbols = graphQueryService.relatedCompanies(primarySymbol, 1, 5).stream()
+                .map(RelatedCompany::symbol)
+                .collect(Collectors.toSet());
+        if (relatedSymbols.isEmpty()) {
+            return primary;
+        }
+
+        List<KnowledgeChunkResult> widerPool = denseSearch(vectorStore, query, topK * RECENCY_FETCH_MULTIPLIER);
+        Set<String> alreadyIncluded =
+                primary.stream().map(KnowledgeChunkResult::docId).collect(Collectors.toCollection(HashSet::new));
+        List<KnowledgeChunkResult> expanded = new ArrayList<>(primary);
+        for (KnowledgeChunkResult candidate : widerPool) {
+            if (expanded.size() - primary.size() >= GRAPH_EXPANSION_SLOTS) {
+                break;
+            }
+            if (alreadyIncluded.contains(candidate.docId())) {
+                continue;
+            }
+            if (candidate.symbol() != null && relatedSymbols.contains(candidate.symbol())) {
+                expanded.add(candidate);
+                alreadyIncluded.add(candidate.docId());
+            }
+        }
+        return expanded;
     }
 
     public List<KnowledgeChunkResult> hybridSearch(
