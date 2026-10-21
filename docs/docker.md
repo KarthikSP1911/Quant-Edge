@@ -9,12 +9,14 @@ docker compose --profile local up --build
 ```
 
 Starts everything: `postgres`, `redis` + `redis-http` (a REST-protocol sidecar — see below),
-`zookeeper` + `kafka`, `backend`, `frontend`. No `.env` required; every backend env var has a
-Docker-friendly default (see `backend/src/main/resources/application.properties`).
+`zookeeper` + `kafka`, `neo4j` (optional knowledge graph, see below), `backend`, `frontend`. No
+`.env` required; every backend env var has a Docker-friendly default (see
+`backend/src/main/resources/application.properties`).
 
 - App (via nginx): http://localhost (set `NGINX_PORT` to use another host port)
 - Backend: http://localhost:8080 (health: http://localhost:8080/actuator/health)
 - Frontend: http://localhost:3000
+- Neo4j Browser (only if `NEO4J_ENABLED=true`): http://localhost:7474
 
 ## nginx reverse proxy
 
@@ -33,6 +35,11 @@ RESP, and `UPSTASH_REDIS_REST_URL` defaults to `http://redis-http:80`.
 `spring.kafka.security.protocol` and the SASL/SSL-bundle properties are env-driven
 (`KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_*`, `KAFKA_SSL_BUNDLE`, `KAFKA_SSL_TRUSTSTORE_LOCATION`) so
 the same `application.properties` works against both — see `.env.example`.
+
+**Neo4j note**: off by default (`NEO4J_ENABLED=false`) — the `neo4j` service still starts under
+the `local` profile either way (it's cheap to leave running), but the backend never opens a Bolt
+connection to it unless the flag is `true`. Bound to `127.0.0.1:7474`/`7687` only. See README's
+"Knowledge Graph" section.
 
 ## Mode 2 — external/hosted infra
 

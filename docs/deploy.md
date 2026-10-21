@@ -37,8 +37,12 @@ Browser ──► frontend (Next.js)  ── proxies /api, /graphql ──► ba
 | Redis (REST)                | Upstash                                           | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`                    |
 | Kafka                       | Aiven (SASL_SSL)                                  | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD` |
 | LLM / vectors / market data | Groq, Qdrant, Finnhub, Twelve Data, Alpha Vantage | see `.env.example`                                                      |
+| Knowledge graph (optional)  | Neo4j AuraDB Free (or any Neo4j 5.x instance)     | `NEO4J_ENABLED=true`, `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`   |
 
-Render has no managed Kafka or Upstash-style Redis, which is why those stay external. Render's own
+Render has no managed Kafka or Upstash-style Redis, which is why those stay external. The
+knowledge graph is off by default (`NEO4J_ENABLED=false`) and has no service in `render.yaml` —
+Render's web services use ephemeral disks, which doesn't suit Neo4j's default persistence, so
+point it at an external instance if you enable it. See README's "Knowledge Graph" section. Render's own
 Postgres gives a `postgres://` URL; convert it to
 `jdbc:postgresql://<host>:5432/<db>?sslmode=require` and pass the user and password separately.
 Flyway migrations run on backend startup.

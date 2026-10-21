@@ -17,6 +17,7 @@ Building from scratch. No existing codebase to migrate or reference.
 - **Charts:** TradingView lightweight-charts
 - **Testing:** JUnit 5, Mockito, Testcontainers
 - **DevOps:** Docker Compose, nginx (single-origin reverse proxy, `nginx/nginx.conf`), Render Blueprint (`render.yaml`)
+- **Knowledge graph (optional):** Neo4j Community Edition via the plain Bolt driver, feature-flagged (`NEO4J_ENABLED`, default off) — see Database section below
 
 ## API Design Rules
 
@@ -42,6 +43,8 @@ All schema changes go through Flyway migrations. Never hand-edit a migration tha
 `wallet_transactions` backs the Razorpay (Test Mode) wallet top-up feature (USD via Razorpay Checkout.js → virtual `users.balance` credits, at a fixed $1 = 10 credits rate; no real money is ever charged). The backend creates a Razorpay Order server-side, the frontend opens the Checkout.js modal client-side, and a JWT-authenticated verify-payment endpoint checks the HMAC-SHA256 payment signature before crediting — a `payment.captured` webhook (`X-Razorpay-Signature`-verified) backs that up idempotently in case the browser closes first. `RAZORPAY_WEBHOOK_SECRET` is optional — Test Mode only hands out a key ID and key secret up front, and getting a webhook secret requires a public HTTPS URL for Razorpay to call; without it, the webhook endpoint just refuses requests (503) instead of skipping verification, and the primary verify-payment flow still works standalone. It lives outside the 7-phase build plan below — it was added on its own `feature/stripe-wallet-topup` branch rather than a `phase-<n>/*` one, and commits use the `wallet` commitlint scope.
 
 `agent_runs`/`agent_steps` back the research agent's plan/act/observe loop (`ResearchAgentOrchestrator`) — durable task state and short/long-term memory for each run, replacing the old in-memory-only SSE trace as the source of truth for what the agent did. See README's "AI / Agentic Architecture" section for the full design.
+
+A Neo4j knowledge graph (Company/Sector/NewsArticle/ResearchNote nodes) is an optional projection derived from Postgres and Qdrant, feature-flagged (`NEO4J_ENABLED`, default off) and never the source of truth for anything — it can be dropped and rebuilt via an admin-only backfill endpoint. Every bean that touches it is individually conditional on the flag, so disabled means no Bolt connection is ever attempted. It lives outside the 7-phase build plan below — it was added on its own `feature/neo4j-knowledge-graph` branch, and commits use the `neo4j` commitlint scope. See README's "Knowledge Graph" section and `docs/integration-decisions.md` for the full design and the decisions behind it (driver choice, server image pin, why the RAG graph-expansion flag stays off).
 
 ## Branding / Design Tokens
 
