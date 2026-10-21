@@ -102,6 +102,9 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-Lax}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      N8N_ENABLED: ${N8N_ENABLED:-false}
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
     ports:
       - "8080:8080"
 
@@ -117,6 +120,39 @@ services:
       - backend
     ports:
       - "3000:3000"
+
+  # Self-hosted n8n (Community Edition, free - see docs/n8n-setup.md for the licensing note),
+  # local profile only. Not exposed through nginx or to the frontend; the backend reaches it
+  # directly over the Compose network, and the editor UI is for local workflow setup only.
+  n8n:
+    image: n8nio/n8n:latest
+    profiles: ["local"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-local-dev-encryption-key-change-me}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PROTOCOL: http
+      N8N_PORT: "5678"
+      WEBHOOK_URL: http://localhost:5678/
+      # The imported workflow's Code node verifies the backend's HMAC signature with Node's
+      # built-in crypto module, which n8n's Code node sandbox blocks unless explicitly allowed.
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      # Must match the backend's N8N_WEBHOOK_SECRET exactly - read by the workflow's Code node.
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      # Which branch of price-alert.json's Route By Channel node fires: email | telegram | slack.
+      ALERT_NOTIFY_CHANNEL: ${ALERT_NOTIFY_CHANNEL:-email}
+      ALERT_NOTIFY_FROM_EMAIL: ${ALERT_NOTIFY_FROM_EMAIL:-}
+      ALERT_NOTIFY_TO_EMAIL: ${ALERT_NOTIFY_TO_EMAIL:-}
+      ALERT_NOTIFY_TELEGRAM_CHAT_ID: ${ALERT_NOTIFY_TELEGRAM_CHAT_ID:-}
+      ALERT_NOTIFY_SLACK_CHANNEL: ${ALERT_NOTIFY_SLACK_CHANNEL:-}
+    volumes:
+      - n8n-data:/home/node/.n8n
+    ports:
+      - "127.0.0.1:5678:5678"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # Single entry point: / -> frontend, /api + /graphql -> backend. See nginx/nginx.conf.
   nginx:
@@ -136,3 +172,4 @@ services:
 
 volumes:
   postgres-data:
+  n8n-data:

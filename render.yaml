@@ -56,6 +56,16 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      # n8n price-alert notifications (feature flag, default off). No n8n service is defined in
+      # this Blueprint - Render's web services have ephemeral disks, which doesn't suit n8n's
+      # default persistence model. Point N8N_WEBHOOK_URL at n8n Cloud or an externally hosted
+      # instance; see docs/n8n-setup.md.
+      - key: N8N_ENABLED
+        value: "false"
+      - key: N8N_WEBHOOK_URL
+        sync: false
+      - key: N8N_WEBHOOK_SECRET
+        sync: false
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
