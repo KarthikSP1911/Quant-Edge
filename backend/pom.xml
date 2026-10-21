@@ -195,6 +195,16 @@
 			<version>1.4.9</version>
 		</dependency>
 
+		<!-- Neo4j knowledge graph (feature-flagged, NEO4J_ENABLED). Plain Bolt driver, not Spring
+		     Data Neo4j: Spring Data Neo4j's Spring Boot 4 compatibility could not be confirmed
+		     against official docs at the time of writing (see docs/integration-decisions.md), and
+		     GraphQueryService's parameterized-Cypher-only design doesn't need an OGM anyway. -->
+		<dependency>
+			<groupId>org.neo4j.driver</groupId>
+			<artifactId>neo4j-java-driver</artifactId>
+			<version>5.28.4</version>
+		</dependency>
+
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
@@ -268,6 +278,11 @@
 		<dependency>
 			<groupId>org.testcontainers</groupId>
 			<artifactId>kafka</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>neo4j</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
