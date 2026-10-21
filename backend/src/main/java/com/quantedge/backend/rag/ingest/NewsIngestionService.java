@@ -4,12 +4,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
 import com.quantedge.backend.entity.Company;
 import com.quantedge.backend.exception.ExternalApiException;
 import com.quantedge.backend.external.FinnhubClient;
 import com.quantedge.backend.external.dto.FinnhubNewsResponse;
+import com.quantedge.backend.graph.GraphSyncService;
 import com.quantedge.backend.rag.chunking.Chunker;
 import com.quantedge.backend.rag.chunking.ChunkerFactory;
 import com.quantedge.backend.rag.chunking.ChunkingStrategy;
@@ -58,6 +60,7 @@ public class NewsIngestionService {
     private final KnowledgeIngestionService knowledgeIngestionService;
     private final QdrantClient qdrantClient;
     private final VectorStore knowledgeBaseVectorStore;
+    private final Optional<GraphSyncService> graphSyncService;
 
     @Value("${quantedge.rag.qdrant.collection}")
     private String collectionName;
@@ -86,13 +89,15 @@ public class NewsIngestionService {
             ChunkerFactory chunkerFactory,
             KnowledgeIngestionService knowledgeIngestionService,
             QdrantClient qdrantClient,
-            @Lazy VectorStore knowledgeBaseVectorStore) {
+            @Lazy VectorStore knowledgeBaseVectorStore,
+            Optional<GraphSyncService> graphSyncService) {
         this.companyRepository = companyRepository;
         this.finnhubClient = finnhubClient;
         this.chunkerFactory = chunkerFactory;
         this.knowledgeIngestionService = knowledgeIngestionService;
         this.qdrantClient = qdrantClient;
         this.knowledgeBaseVectorStore = knowledgeBaseVectorStore;
+        this.graphSyncService = graphSyncService;
     }
 
     public record NewsSyncResult(int articlesIngested, int companiesSynced, int companiesFailed) {}
@@ -107,6 +112,9 @@ public class NewsIngestionService {
         int ingested = 0;
         int failed = 0;
         for (Company company : companies) {
+            // Company/Sector nodes must exist before upsertNewsArticle's MATCH (c:Company) can
+            // link an article to it - syncing here, before that symbol's articles, guarantees it.
+            graphSyncService.ifPresent(gs -> gs.upsertCompanyWithSector(company));
             try {
                 ingested += syncSymbol(company.getSymbol(), from, to, chunker);
             } catch (ExternalApiException ex) {
@@ -162,6 +170,13 @@ public class NewsIngestionService {
                 article.url(),
                 Instant.ofEpochSecond(article.datetime()));
         knowledgeIngestionService.ingest(List.of(document), chunker, knowledgeBaseVectorStore);
+        graphSyncService.ifPresent(gs -> gs.upsertNewsArticle(
+                docId,
+                symbol,
+                article.headline(),
+                article.source(),
+                article.url(),
+                Instant.ofEpochSecond(article.datetime())));
         return true;
     }
 

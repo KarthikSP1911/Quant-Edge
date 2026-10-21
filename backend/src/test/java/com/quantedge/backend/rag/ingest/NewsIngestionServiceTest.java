@@ -60,7 +60,8 @@ class NewsIngestionServiceTest {
                 new ChunkerFactory(embeddingModel),
                 new KnowledgeIngestionService(),
                 qdrantClient,
-                knowledgeBaseVectorStore);
+                knowledgeBaseVectorStore,
+                java.util.Optional.empty());
         ReflectionTestUtils.setField(service, "collectionName", "quantedge_knowledge");
         ReflectionTestUtils.setField(service, "chunkingStrategy", ChunkingStrategy.RECURSIVE);
         ReflectionTestUtils.setField(service, "chunkSize", 800);
