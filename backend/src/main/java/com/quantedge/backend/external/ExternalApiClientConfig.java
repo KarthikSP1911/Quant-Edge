@@ -38,6 +38,12 @@ public class ExternalApiClientConfig {
                 .build();
     }
 
+    /** No fixed base URL: {@code N8N_WEBHOOK_URL} is a single configured full URL, not a path-based API. */
+    @Bean
+    public RestClient n8nWebhookRestClient(@Value("${n8n.webhook.timeout-ms:5000}") long timeoutMs) {
+        return RestClient.builder().requestFactory(requestFactory(timeoutMs)).build();
+    }
+
     private SimpleClientHttpRequestFactory requestFactory(long timeoutMs) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(timeoutMs));
