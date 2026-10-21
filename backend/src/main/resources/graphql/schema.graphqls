@@ -237,6 +237,30 @@ type ResearchNote {
     createdAt: String!
 }
 
+# --- Price Alerts (n8n integration) ---
+
+enum AlertConditionType {
+    PRICE_ABOVE
+    PRICE_BELOW
+}
+
+enum AlertStatus {
+    ACTIVE
+    PAUSED
+    CANCELLED
+}
+
+type Alert {
+    id: ID!
+    company: Company!
+    conditionType: AlertConditionType!
+    threshold: Float!
+    status: AlertStatus!
+    cooldownSeconds: Int!
+    lastFiredAt: String
+    createdAt: String!
+}
+
 type Query {
     companies: [Company!]!
     company(symbol: String!): Company
@@ -261,4 +285,5 @@ type Query {
     pendingOrder: PendingOrder
     researchNotes(symbol: String): [ResearchNote!]!
     walletTransactions: [WalletTransaction!]!
+    alerts: [Alert!]!
 }

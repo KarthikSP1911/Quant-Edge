@@ -24,6 +24,7 @@
   <img src="https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis" />
   <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" />
   <img src="https://img.shields.io/badge/Razorpay-0C2451?style=for-the-badge&logo=razorpay&logoColor=white" alt="Razorpay" />
+  <img src="https://img.shields.io/badge/n8n-EA4B71?style=for-the-badge&logo=n8n&logoColor=white" alt="n8n" />
 </p>
 
 <p align="center">
@@ -34,6 +35,7 @@
   <a href="#domain-model">Domain model</a> &middot;
   <a href="#key-data-flows">Data flows</a> &middot;
   <a href="#ai--agentic-architecture">AI</a> &middot;
+  <a href="#price-alerts-optional">Price Alerts</a> &middot;
   <a href="#api-surface">API</a> &middot;
   <a href="#getting-started">Quickstart</a> &middot;
   <a href="#deployment">Deployment</a> &middot;
@@ -76,6 +78,10 @@ carries order-matching events internally and is never touched by the frontend.
 - **Secure auth** — Spring Security with Google OAuth2 and JWT access/refresh tokens.
 - **Cache-first data layer** — Redis-backed caching (prices, charts, news, indicators, profiles) in
   front of Finnhub / Twelve Data / Alpha Vantage, so ~90% of page loads never hit an external API.
+- **Price alerts _(optional, `N8N_ENABLED`)_** — set a price-above/price-below alert on any
+  symbol; evaluated in-process against every synced price tick (never polled), pushed live over
+  the existing order SSE stream, and optionally delivered to email/Telegram/Slack via a
+  signed-webhook n8n workflow. See [Price Alerts](#price-alerts-optional).
 
 ## Tech Stack
 
@@ -104,6 +110,7 @@ carries order-matching events internally and is never touched by the frontend.
   <tr><td><b>Cache</b></td><td>Redis (Upstash REST-compatible)</td></tr>
   <tr><td><b>Security / Auth</b></td><td>Spring Security, Google OAuth2, JJWT</td></tr>
   <tr><td><b>Payments</b></td><td>Razorpay Checkout.js (Test Mode, wallet top-up only)</td></tr>
+  <tr><td><b>Workflow Automation</b></td><td>n8n (Community Edition) — optional, <code>N8N_ENABLED</code>, delivers price-alert notifications only</td></tr>
   <tr><td><b>File Exports</b></td><td>iText7 (PDF), OpenCSV (CSV)</td></tr>
   <tr><td><b>Testing</b></td><td>JUnit, Mockito, Testcontainers, Jacoco</td></tr>
   <tr><td><b>DevOps</b></td><td>Docker Compose, nginx reverse proxy, Render Blueprint</td></tr>
@@ -838,13 +845,70 @@ replaced the previous design, where a system-prompt instruction was the only thi
 model from confirming a trade on its own. See [Chat flow](#2-ai-chat--trade-proposal-staging--confirmation)
 above for the full sequence.
 
+## Price Alerts (optional)
+
+Set a price-above/price-below alert on any symbol; evaluated entirely in-process, never polled by
+anything external. Off by default (`N8N_ENABLED=false`) — alerts still fire, record, and push a
+live SSE update with the flag off; only the outbound webhook notification is affected.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant API as AlertController
+    participant Kafka as Kafka (stock-prices)
+    participant Eval as AlertEvaluationService
+    participant DB as PostgreSQL (alerts, notification_outbox)
+    participant SSE as OrderSseRegistry
+    participant Disp as NotificationDispatcher
+    participant N8N as n8n workflow
+
+    User->>API: POST /api/alerts (symbol, condition, threshold)
+    API->>DB: INSERT alert (status = ACTIVE)
+
+    Note over Kafka,Eval: a second, independent consumer group -<br/>never touches order matching
+    Kafka->>Eval: onPriceEvent(symbol, price)
+    Eval->>DB: claim fire (atomic UPDATE, cooldown-gated)
+    alt claimed
+        Eval->>DB: INSERT notification_outbox row (same transaction)
+        Eval->>SSE: push "alert-fired" event
+        SSE-->>User: live notification
+    else already fired within cooldown
+        Eval->>Eval: no-op
+    end
+
+    loop every 10s, only if N8N_ENABLED
+        Disp->>DB: find PENDING/FAILED outbox rows
+        Disp->>N8N: POST signed webhook (HMAC-SHA256 + timestamp)
+        alt delivered
+            Disp->>DB: mark SENT
+        else failed
+            Disp->>DB: mark FAILED, schedule retry with backoff
+        end
+    end
+```
+
+- **Evaluation** (`AlertEvaluationService`) hooks into the `stock-prices` Kafka topic via its own
+  consumer group (`AlertEvaluatorConsumer`) — a separate subscription, not a change to
+  `OrderMatcherConsumer`, so a failure here can never affect order matching.
+- **Cooldown / no double-fire** is enforced by an atomic DB claim
+  (`AlertRepository#claimFire`), not a cache or in-memory lock — correct even if the active-alerts
+  Redis cache is stale.
+- **Notification delivery** (`NotificationDispatcher`) signs each webhook with HMAC-SHA256 over
+  `timestamp + "." + body`, retries with backoff, and marks a row `DEAD` after
+  `n8n.dispatcher.max-attempts`. The payload carries no PII — no user id, no email — only the
+  alert/market facts; see `docs/n8n-setup.md` for the imported workflow and channel setup.
+
+Run it locally with `docker compose --profile local up` (starts a `local`-profile `n8n` container
+bound to `127.0.0.1:5678`) and set `N8N_ENABLED=true` plus `N8N_WEBHOOK_URL`/`N8N_WEBHOOK_SECRET`
+after importing `n8n/workflows/price-alert.json` — see `docs/n8n-setup.md`.
+
 ## API Surface
 
-| Style       | Used for | Examples                                                                                                                                      |
-| ----------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent                                         |
-| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes |
-| **SSE**     | push     | order fill notifications (`OrderStreamController`), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                    |
+| Style       | Used for | Examples                                                                                                                                              |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, create/update/delete alerts                    |
+| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts |
+| **SSE**     | push     | order fill notifications (`OrderStreamController`), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                            |
 
 Kafka is internal only — it carries order-matching events between the backend's own producer and
 consumer and is never exposed to the frontend.
@@ -879,12 +943,14 @@ Create a `.env` file in the repo root (use `.env.example` as a template):
 | Vector store             | `QDRANT_URL`, `QDRANT_API_KEY`                                                                                               |
 | Auth                     | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                        |
 | Wallet top-up (Razorpay) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (optional, see below)                                    |
+| Price alerts (optional)  | `N8N_ENABLED` (default `false`), `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`                                                     |
 
 Leave `DATABASE_*`, `UPSTASH_REDIS_*`, and `KAFKA_*` unset to use `docker-compose`'s `local`
 profile defaults instead of hosted services. `RAZORPAY_WEBHOOK_SECRET` requires a public HTTPS URL
 for Razorpay to call — without it, the webhook endpoint refuses requests (503) but the primary
 verify-payment flow (see [wallet top-up flow](#4-wallet-top-up-razorpay-checkout-test-mode)) still
-works standalone.
+works standalone. Leave `N8N_ENABLED` unset/`false` to run without alert notifications — alerts
+still fire and push SSE updates either way; see [Price Alerts](#price-alerts-optional).
 
 ### 3. Repo Layout
 
@@ -937,7 +1003,9 @@ See [docs/docker.md](docs/docker.md) and [docs/nginx.md](docs/nginx.md).
 ## Deployment
 
 QuantEdge runs as two stateless containers (Spring Boot backend, Next.js frontend) plus external
-managed services: Neon (Postgres), Upstash (Redis), Aiven (Kafka), Groq, and Qdrant.
+managed services: Neon (Postgres), Upstash (Redis), Aiven (Kafka), Groq, and Qdrant. Price-alert
+notifications (`N8N_ENABLED`) point at n8n Cloud or a self-hosted n8n instance rather than a
+service in `render.yaml` — see `docs/n8n-setup.md`.
 
 | Target                                       | How                                                                              | Guide                            |
 | -------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------- |

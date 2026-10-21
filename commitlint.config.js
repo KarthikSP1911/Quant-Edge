@@ -22,6 +22,8 @@ module.exports = {
         'docker',
         'tooling',
         'wallet',
+        'n8n',
+        'neo4j',
       ],
     ],
     'header-max-length': [2, 'always', 72],
