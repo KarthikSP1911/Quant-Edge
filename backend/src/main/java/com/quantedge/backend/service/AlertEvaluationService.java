@@ -20,7 +20,7 @@ import com.quantedge.backend.service.AlertSignals.RsiReading;
 import com.quantedge.backend.sse.OrderSseRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Evaluates every active alert on a symbol against each synced price. Hooked into the existing
@@ -43,6 +43,7 @@ public class AlertEvaluationService {
     private final OrderSseRegistry sseRegistry;
     private final NotificationPayloadFactory payloadFactory;
     private final AlertSignals alertSignals;
+    private final TransactionTemplate transactionTemplate;
 
     public AlertEvaluationService(
             ActiveAlertsCache activeAlertsCache,
@@ -50,13 +51,15 @@ public class AlertEvaluationService {
             NotificationOutboxRepository notificationOutboxRepository,
             OrderSseRegistry sseRegistry,
             NotificationPayloadFactory payloadFactory,
-            AlertSignals alertSignals) {
+            AlertSignals alertSignals,
+            TransactionTemplate transactionTemplate) {
         this.activeAlertsCache = activeAlertsCache;
         this.alertRepository = alertRepository;
         this.notificationOutboxRepository = notificationOutboxRepository;
         this.sseRegistry = sseRegistry;
         this.payloadFactory = payloadFactory;
         this.alertSignals = alertSignals;
+        this.transactionTemplate = transactionTemplate;
     }
 
     public void evaluateSymbol(String symbol, BigDecimal price) {
@@ -155,28 +158,33 @@ public class AlertEvaluationService {
 
     /**
      * Claims the fire atomically in the DB (see {@link AlertRepository#claimFire}), then - only on
-     * a successful claim - writes the outbox row in the same transaction and pushes the SSE event.
-     * The cache snapshot's cooldown is not updated in place; a stale cached snapshot just means a
+     * a successful claim - writes the outbox row in the same transaction, and pushes the SSE event
+     * once that has committed. The transaction is programmatic because this is called from
+     * {@link #evaluateSymbol} on {@code this}, which a {@code @Transactional} proxy never sees
+     * (the claim then failed with "No active transaction"). The cache snapshot's cooldown is not updated in place; a stale cached snapshot just means a
      * few wasted (cheap, single-row) claim attempts on later ticks within the same cooldown window,
      * never a double notification, since the DB claim is the single source of truth.
      */
-    @Transactional
     public void tryFire(ActiveAlertSnapshot snapshot, String symbol, BigDecimal price, BigDecimal observedValue) {
         Instant now = Instant.now();
         Instant cutoff = now.minusSeconds(snapshot.cooldownSeconds());
-        int claimed = alertRepository.claimFire(snapshot.alertId(), now, cutoff);
-        if (claimed == 0) {
+        Boolean fired = transactionTemplate.execute(status -> {
+            int claimed = alertRepository.claimFire(snapshot.alertId(), now, cutoff);
+            if (claimed == 0) {
+                return false;
+            }
+            Alert alertRef = alertRepository.getReferenceById(snapshot.alertId());
+            String payloadJson = payloadFactory.toJson(snapshot, symbol, price, observedValue, now);
+            notificationOutboxRepository.save(NotificationOutbox.builder()
+                    .alert(alertRef)
+                    .payloadJson(payloadJson)
+                    .nextAttemptAt(now)
+                    .build());
+            return true;
+        });
+        if (!Boolean.TRUE.equals(fired)) {
             return;
         }
-
-        Alert alertRef = alertRepository.getReferenceById(snapshot.alertId());
-        String payloadJson = payloadFactory.toJson(snapshot, symbol, price, observedValue, now);
-
-        notificationOutboxRepository.save(NotificationOutbox.builder()
-                .alert(alertRef)
-                .payloadJson(payloadJson)
-                .nextAttemptAt(now)
-                .build());
 
         sseRegistry.sendToUser(
                 snapshot.userId(),

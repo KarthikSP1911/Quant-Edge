@@ -27,6 +27,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class AlertEvaluationServiceTest {
@@ -60,7 +62,9 @@ class AlertEvaluationServiceTest {
                 sseRegistry,
                 new NotificationPayloadFactory(new com.fasterxml.jackson.databind.ObjectMapper()
                         .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule())),
-                alertSignals);
+                alertSignals,
+                // Runs the callback inline; the mocked manager hands back no real transaction.
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
     }
 
     private ActiveAlertSnapshot snapshot(AlertConditionType conditionType, BigDecimal threshold) {
