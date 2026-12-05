@@ -2,6 +2,25 @@ import { isValidElement, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
+// Models often put `<br>` inside table cells and lists. Raw HTML isn't rendered (it could carry
+// markup from tool output), so turn just that tag into a markdown line break.
+interface MdNode {
+  type: string
+  value?: string
+  children?: MdNode[]
+}
+const BR_TAG = /^<br\s*\/?>$/i
+
+function replaceBreaks(node: MdNode) {
+  if (!node.children) return
+  node.children = node.children.map((child) =>
+    child.type === 'html' && BR_TAG.test(child.value?.trim() ?? '') ? { type: 'break' } : child,
+  )
+  node.children.forEach(replaceBreaks)
+}
+
+const remarkHtmlBreaks = () => (tree: MdNode) => replaceBreaks(tree)
+
 // Matches a signed price/percentage change, e.g. "+2.34%", "-$12.30", "-4.1"
 const CHANGE_PATTERN = /^[+-]\$?[\d,]+(\.\d+)?%?$/
 
@@ -92,7 +111,7 @@ const components: Components = {
 
 export default function ChatMarkdown({ content }: { content: string }) {
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+    <ReactMarkdown remarkPlugins={[remarkGfm, remarkHtmlBreaks]} components={components}>
       {content}
     </ReactMarkdown>
   )
