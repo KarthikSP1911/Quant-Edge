@@ -153,3 +153,34 @@ third-party docs (several of which still list retired models).
 - **Not verified:** Groq's exact base64 image size limit for `qwen/qwen3.8-27b`. The docs say
   base64 input has a lower limit than URL input; images are re-encoded to a 1568 px long edge,
   which stays well under any limit we found documented.
+
+### C1 — Agent design decisions
+
+- **Agents as tools, not a new framework.** The supervisor is the existing plan/act/observe loop
+  in `ResearchAgentOrchestrator`; its tools became handoffs (`SupervisorDelegationTools`, tool
+  category `DELEGATE`). That kept persistence, replanning, guardrails, approval and SSE unchanged,
+  and needed no new dependency.
+- **Spring AI 2.0 has no `internalToolExecutionEnabled` option**, and `ChatModel#call` does not run
+  tools by itself, so the manual tool loop already in the orchestrator was correct as it stood
+  (plan step 1 turned out unnecessary). `ToolCallingChatOptions#getToolCallbacks()` returns `null`,
+  not an empty list, when no tools are set; tests assert "null or empty".
+- **Verifier ground truth is computed in code.** `VerifierAgent` fetches 90 daily candles and
+  derives the last price, 30-session and full-window low/high and SMA 20/50 itself. The model only
+  matches claims to those figures (within 2% = CONFIRMED). A model asked to look numbers up with
+  tools could skip the lookup; this way the evidence is always real data.
+- **Perception specialists get no tools.** Chart Vision, Document Analyst and Portfolio Extractor
+  see untrusted content (images, PDF text wrapped in `<untrusted_document>`), so even a successful
+  prompt injection has nothing to call. `ResearchAgentOrchestratorIT` covers a PDF that tells the
+  model to call `proposeTrade`: no pending action is created.
+- **Voice is an input adapter, not an agent.** Speech-to-text has no decisions to make, so calling
+  it an agent would overstate the design. The transcript goes into the input box for the user to
+  check, and audio is never stored.
+- **One LLM-call budget per run (default 14).** A single research run now fans out into several
+  agents, and Groq allows 30 requests/min. Specialists leave one call in reserve so the supervisor
+  can always write the final report.
+- **Screenshot import checks rows in code, not with the Verifier LLM.** Ticker existence (the
+  `companies` table) and "average cost inside the 52-week range" are exact checks. Using a model
+  for them would cost a call and add another chance to misread. At most 15 rows are checked per
+  screenshot, to bound price-history lookups against the Twelve Data quota.
+- **Same bytes, different kind.** `attachments` is unique on `(user_id, sha256)`. Re-uploading a
+  file under another kind reuses the row with the new kind instead of failing the constraint.
