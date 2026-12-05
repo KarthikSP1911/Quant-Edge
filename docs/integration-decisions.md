@@ -1,8 +1,13 @@
 # Integration decisions: n8n price alerts, Neo4j knowledge graph, multimodal agents
 
-Decisions made while implementing both integrations, with alternatives considered and why. Both
-sit behind feature flags (`N8N_ENABLED`, `NEO4J_ENABLED`), default off, and fail safe: nothing
-existing depends on either being up.
+Decisions made while implementing these three add-ons, with alternatives considered and why.
+Parts A and B (Neo4j and n8n) sit behind feature flags (`N8N_ENABLED`, `NEO4J_ENABLED`), default
+off, and fail safe: nothing existing depends on either being up. Part C (the multimodal research
+desk) is on by default (`MULTIMODAL_ENABLED`) and degrades to text-only research when switched off.
+
+The ML risk forecaster's decisions (why volatility rather than price direction, the model choice,
+the walk-forward evaluation, SSE-only risk alerts) are in
+[ml-risk-forecaster.md](ml-risk-forecaster.md).
 
 ## Part B: n8n price alerts
 

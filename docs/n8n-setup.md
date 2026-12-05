@@ -10,6 +10,10 @@ This feature is off by default (`N8N_ENABLED=false`). With it off, or with n8n u
 still fire and are recorded — only the outbound webhook delivery is affected, and
 `NotificationDispatcher` retries with backoff until `n8n.dispatcher.max-attempts` is exhausted.
 
+Only user-defined price alerts go through n8n. The ML risk forecaster's `risk-alert` events are
+system-generated and have no `alerts` row for the outbox to reference, so they are pushed over SSE
+only (see [ml-risk-forecaster.md](ml-risk-forecaster.md)).
+
 ## Licensing
 
 Self-hosted n8n (Community Edition, the `n8nio/n8n` Docker image used here) is free to use and
