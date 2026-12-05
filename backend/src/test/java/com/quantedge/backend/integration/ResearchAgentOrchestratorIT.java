@@ -259,6 +259,18 @@ class ResearchAgentOrchestratorIT {
         List<ResearchNote> notes = researchNoteRepository.findByUserOrderByCreatedAtDesc(testUser);
         assertThat(notes).hasSize(1);
         assertThat(notes.get(0).getContent()).isEqualTo("Forced final report");
+
+        // The forced call has no tools, so its history must carry no tool calls or tool results:
+        // Groq rejects the call ("Tool choice is none, but model called a tool") when the model,
+        // seeing them, emits another. What the tools returned is kept as text.
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, atLeastOnce()).call(prompts.capture());
+        Prompt forced = prompts.getAllValues().getLast();
+        assertThat(forced.getInstructions())
+                .noneMatch(m -> m.getMessageType() == MessageType.TOOL)
+                .noneMatch(m -> m instanceof AssistantMessage a && a.hasToolCalls());
+        assertThat(forced.getInstructions())
+                .anyMatch(m -> m.getText() != null && m.getText().contains("[called getMarketData with"));
     }
 
     @Test
