@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '@/lib/config'
 import { getAccessToken } from '@/lib/auth/tokens'
+import type { AlertFiredEvent } from '@/types/alert'
 import type { OrderFillEvent } from '@/types/order'
 import type { RiskAlertEvent } from '@/types/risk'
 
@@ -11,6 +12,7 @@ import type { RiskAlertEvent } from '@/types/risk'
 export function connectOrderStream(
   onFill: (event: OrderFillEvent) => void,
   onRiskAlert?: (event: RiskAlertEvent) => void,
+  onAlertFired?: (event: AlertFiredEvent) => void,
 ): EventSource | null {
   const token = getAccessToken()
   if (!token) return null
@@ -29,6 +31,14 @@ export function connectOrderStream(
     source.addEventListener('risk-alert', (event) => {
       const messageEvent = event as MessageEvent<string>
       onRiskAlert(JSON.parse(messageEvent.data) as RiskAlertEvent)
+    })
+  }
+
+  // Sent by AlertEvaluationService when one of the user's price/move/RSI alerts fires.
+  if (onAlertFired) {
+    source.addEventListener('alert-fired', (event) => {
+      const messageEvent = event as MessageEvent<string>
+      onAlertFired(JSON.parse(messageEvent.data) as AlertFiredEvent)
     })
   }
 
