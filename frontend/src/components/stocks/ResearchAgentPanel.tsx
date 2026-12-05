@@ -5,9 +5,16 @@ import ResearchAgentBody from '@/components/research/ResearchAgentBody'
 interface ResearchAgentPanelProps {
   symbol: string
   onClose: () => void
+  objective?: string
+  attachmentIds?: string[]
 }
 
-export default function ResearchAgentPanel({ symbol, onClose }: ResearchAgentPanelProps) {
+export default function ResearchAgentPanel({
+  symbol,
+  onClose,
+  objective,
+  attachmentIds,
+}: ResearchAgentPanelProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-white shadow-2xl">
@@ -26,7 +33,7 @@ export default function ResearchAgentPanel({ symbol, onClose }: ResearchAgentPan
         </div>
 
         <div className="flex flex-1 flex-col overflow-hidden p-4">
-          <ResearchAgentBody symbol={symbol} />
+          <ResearchAgentBody symbol={symbol} objective={objective} attachmentIds={attachmentIds} />
         </div>
       </div>
     </div>

@@ -17,7 +17,7 @@ const faqs = [
   {
     question: 'How does the AI research agent work?',
     answer:
-      'A 5-step agent with 9 tools reads filings, earnings calls, and recent news for a company, then streams its reasoning trace to you in real time over SSE so you can see exactly how it reached its conclusion.',
+      'A supervisor agent plans the research and hands each piece of evidence to a specialist: Chart Vision reads chart screenshots, the Document Analyst reads filing PDFs, Market Data gathers quotes, news and indicators, and a Verifier checks what was read against real price data. You can type or speak your question, and every step streams to you live over SSE so you can see which agent did what.',
   },
   {
     question: 'Can I see how my portfolio performed in the past?',

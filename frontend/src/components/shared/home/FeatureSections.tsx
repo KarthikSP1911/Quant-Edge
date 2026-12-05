@@ -350,27 +350,29 @@ function ResearchAgentVisual() {
         quarter. Analyst sentiment is mixed heading into the next earnings call.
       </p>
       <div className="mt-5 space-y-2 border-t border-[var(--color-border)] pt-5">
-        {['Parsed 10-K filing', 'Scanned earnings call transcript', 'Reviewed 30d of news'].map(
-          (step) => (
-            <div
-              key={step}
-              className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent-blue)]" />
-              {step}
-            </div>
-          ),
-        )}
+        {[
+          'Chart Vision read your chart',
+          'Document Analyst digested the 10-Q',
+          'Verifier checked levels against price data',
+        ].map((step) => (
+          <div
+            key={step}
+            className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent-blue)]" />
+            {step}
+          </div>
+        ))}
       </div>
       <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-5">
         <span className="rounded-md border border-[var(--color-border)] bg-[var(--color-page-bg)] px-2 py-1 text-xs text-[var(--color-text-muted)]">
-          10-K filing
+          Chart screenshot
         </span>
         <span className="rounded-md border border-[var(--color-border)] bg-[var(--color-page-bg)] px-2 py-1 text-xs text-[var(--color-text-muted)]">
-          Earnings call
+          10-Q PDF
         </span>
         <span className="rounded-md border border-[var(--color-border)] bg-[var(--color-page-bg)] px-2 py-1 text-xs text-[var(--color-text-muted)]">
-          News (30d)
+          Voice question
         </span>
       </div>
     </div>
@@ -497,11 +499,11 @@ const rows: Row[] = [
     eyebrow: 'AI research agent',
     title: 'An AI analyst on every ticker',
     description:
-      'A 5-step agent with 9 tools reads filings, earnings calls, and recent news, then streams its reasoning trace in real time so you can see exactly how it got there.',
+      'A supervisor agent hands your chart screenshots, filing PDFs and spoken questions to specialist agents, then has a verifier check what they read against real price data before writing the report.',
     bullets: [
-      '9 research tools, 5-step reasoning',
-      'Sources every claim it makes',
-      'Streamed live over SSE',
+      'Specialist agents for charts, filings and market data',
+      'Verifies what it reads against price data',
+      'Every agent step streamed live over SSE',
     ],
     visual: <ResearchAgentVisual />,
     reverse: true,

@@ -19,6 +19,7 @@ Building from scratch. No existing codebase to migrate or reference.
 - **DevOps:** Docker Compose, nginx (single-origin reverse proxy, `nginx/nginx.conf`), Render Blueprint (`render.yaml`)
 - **Workflow automation (optional):** n8n Community Edition, feature-flagged (`N8N_ENABLED`, default off) — delivers price-alert notifications only, see Database section below
 - **Knowledge graph (optional):** Neo4j Community Edition via the plain Bolt driver, feature-flagged (`NEO4J_ENABLED`, default off) — see Database section below
+- **Multimodal agents:** Groq vision (`GROQ_VISION_MODEL`, default `qwen/qwen3.8-27b`) and Whisper STT (`GROQ_STT_MODEL`) through the same Spring AI OpenAI client; Apache PDFBox for PDF text and page rendering; `MULTIMODAL_ENABLED` (default on) — see Database section below
 
 ## API Design Rules
 
@@ -35,9 +36,9 @@ Building from scratch. No existing codebase to migrate or reference.
 - Cache-first: ~90% of page loads must hit Redis/Postgres only. External APIs are called on cache miss only.
 - External API rate limits are hard constraints: Finnhub 60/min, Twelve Data 800/day, Alpha Vantage 25/day, Groq 30/min
 
-## Database — 15 tables
+## Database — 19 tables
 
-users, companies, portfolios, transactions, orders, order_executions, watchlists, audit_logs, research_notes, alerts, notification_outbox, chat_history, wallet_transactions, agent_runs, agent_steps
+users, refresh_tokens, oauth_codes, companies, portfolios, orders, order_executions, watchlists, audit_logs, research_notes, alerts, notification_outbox, chat_history, pending_actions, wallet_transactions, agent_runs, agent_steps, attachments, agent_run_attachments
 
 All schema changes go through Flyway migrations. Never hand-edit a migration that has already been applied — write a new one.
 
@@ -46,6 +47,8 @@ All schema changes go through Flyway migrations. Never hand-edit a migration tha
 `agent_runs`/`agent_steps` back the research agent's plan/act/observe loop (`ResearchAgentOrchestrator`) — durable task state and short/long-term memory for each run, replacing the old in-memory-only SSE trace as the source of truth for what the agent did. See README's "AI / Agentic Architecture" section for the full design.
 
 `alerts` backs user-set price-above/price-below alerts, evaluated in-process against every `stock-prices` Kafka tick (`AlertEvaluationService`, its own consumer group — never touches order matching) with cooldown/no-double-fire enforced by an atomic DB claim, not a cache. `notification_outbox` records each fire in the same transaction and backs the optional n8n webhook delivery (`NotificationDispatcher`): HMAC-SHA256 signed, retried with backoff, gated entirely by `N8N_ENABLED` (default off) — alerts still fire, record, and push a live SSE update with the flag off; only the outbound webhook is affected. This lives outside the 7-phase build plan below — it was added on its own `feature/n8n-price-alerts` branch, and commits use the `n8n` commitlint scope. See README's "Price Alerts" section and `docs/n8n-setup.md`/`docs/integration-decisions.md` for the full design.
+
+The research agent is a **supervisor with specialist agents** (the "Multimodal Research Desk"): `ResearchAgentOrchestrator` holds only handoff tools (`SupervisorDelegationTools`: Chart Vision, Document Analyst, Market Data, Verifier) plus `proposeTrade`. The specialists that read user files have no tools, and the Verifier checks perceived numbers against OHLC data fetched in code. `attachments` stores sanitized uploads (magic-byte type check, images re-encoded to PNG, PDF text via PDFBox; raw bytes purged after 7 days). `agent_run_attachments` scopes a run to at most 5 of the user's own files, and `agent_steps.agent_name` records which agent did each step. All agents in a run share one LLM-call budget (`quantedge.ai.multimodal.max-llm-calls-per-run`, default 14) to protect Groq's 30/min limit. Voice (`POST /api/v1/voice/transcribe`) is an input adapter, not an agent, and audio is never stored. Chat reaches the specialists through `ChatTools#analyzeAttachment`, and `POST /api/v1/portfolio/import-screenshot` reads broker holdings screenshots into suggestions only (never orders). It lives outside the 7-phase build plan below: it was added on its own `feature/multimodal-agents` branch, and commits use the `multimodal` commitlint scope (agent-loop changes use `agent`). See README's "Multimodal Multi-Agent Research Desk" section and `docs/integration-decisions.md` Part C.
 
 A Neo4j knowledge graph (Company/Sector/NewsArticle/ResearchNote nodes) is an optional projection derived from Postgres and Qdrant, feature-flagged (`NEO4J_ENABLED`, default off) and never the source of truth for anything — it can be dropped and rebuilt via an admin-only backfill endpoint. Every bean that touches it is individually conditional on the flag, so disabled means no Bolt connection is ever attempted. It lives outside the 7-phase build plan below — it was added on its own `feature/neo4j-knowledge-graph` branch, and commits use the `neo4j` commitlint scope. See README's "Knowledge Graph" section and `docs/integration-decisions.md` for the full design and the decisions behind it (driver choice, server image pin, why the RAG graph-expansion flag stays off).
 

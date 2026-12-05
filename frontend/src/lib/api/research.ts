@@ -1,24 +1,14 @@
-import { API_BASE_URL } from '@/lib/config'
-import { getAccessToken } from '@/lib/auth/tokens'
+import { apiRequest } from '@/lib/api/client'
 
-export const triggerResearch = async (
+export const triggerResearch = (
   symbol: string,
   objective?: string,
-): Promise<{ sessionId: string }> => {
-  const token = getAccessToken()
-  const response = await fetch(`${API_BASE_URL}/api/v1/agent/research/${symbol}`, {
+  attachmentIds?: string[],
+): Promise<{ sessionId: string }> =>
+  apiRequest<{ sessionId: string }>(`/api/v1/agent/research/${encodeURIComponent(symbol)}`, {
     method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(objective ? { objective } : {}),
+    body: JSON.stringify({
+      ...(objective ? { objective } : {}),
+      ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
+    }),
   })
-
-  if (!response.ok) {
-    throw new Error('Failed to trigger research')
-  }
-
-  return response.json()
-}

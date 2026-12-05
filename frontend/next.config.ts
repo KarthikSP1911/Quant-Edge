@@ -12,8 +12,11 @@ const nextConfig: NextConfig = {
   // Self-contained server bundle (.next/standalone/server.js) for a slim Docker runtime image.
   output: 'standalone',
   // Chat and the research agent call Groq and can run well past the 30s default proxy timeout.
+  // Multimodal uploads (10 MB PDFs/voice clips plus multipart overhead) must not be cut off by the
+  // 10 MB default request-body buffer Next.js applies to proxied requests.
   experimental: {
     proxyTimeout: 180_000,
+    proxyClientMaxBodySize: '12mb',
   },
   async rewrites() {
     if (!backendUrl) {

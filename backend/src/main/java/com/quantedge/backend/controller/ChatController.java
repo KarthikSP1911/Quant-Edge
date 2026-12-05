@@ -28,7 +28,7 @@ public class ChatController {
     @PostMapping
     public ResponseEntity<ChatResponse> chat(
             @AuthenticationPrincipal User user, @Valid @RequestBody ChatRequest request) {
-        return ResponseEntity.ok(chatService.chat(user, request.getMessage()));
+        return ResponseEntity.ok(chatService.chat(user, request.getMessage(), request.getAttachmentIds()));
     }
 
     @DeleteMapping

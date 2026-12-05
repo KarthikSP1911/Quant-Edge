@@ -47,6 +47,11 @@ public class AgentStep {
     @Column(name = "step_number", nullable = false)
     private int stepNumber;
 
+    /** Which agent produced this step: {@code supervisor} or a specialist such as {@code chart_vision}. */
+    @Column(name = "agent_name", nullable = false, length = 40)
+    @Builder.Default
+    private String agentName = "supervisor";
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private AgentStepPhase phase;
