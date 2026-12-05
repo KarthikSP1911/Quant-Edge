@@ -36,10 +36,12 @@ async function parseErrorMessage(response: Response): Promise<string> {
 }
 
 async function send(path: string, init: RequestInit | undefined, token: string | null) {
+  // Multipart uploads must let the browser set Content-Type itself (it adds the boundary).
+  const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData
   return fetch(`${API_BASE_URL}${path}`, {
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init?.headers,
     },
