@@ -26,6 +26,8 @@ module.exports = {
         'neo4j',
         'multimodal',
         'ml',
+        'alerts',
+        'backtest',
       ],
     ],
     'header-max-length': [2, 'always', 72],

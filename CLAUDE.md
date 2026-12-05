@@ -114,7 +114,7 @@ against `@commitlint/config-conventional`. Scopes are required and limited to th
 file: the original domains (`auth`, `portfolio`, `orders`, `kafka`, `graphql`, `agent`, `ui`,
 `db`, `docker`), `tooling` for repo-wide/meta changes (CI config, lint rules, build scripts, docs
 that span the repo) that don't belong to a single feature domain, and one scope per add-on
-feature (`wallet`, `n8n`, `neo4j`, `multimodal`, `ml`). Headers are capped at 72 characters. Frontend lint/format rules are in
+feature (`wallet`, `n8n`, `neo4j`, `multimodal`, `ml`, `alerts`, `backtest`). Headers are capped at 72 characters. Frontend lint/format rules are in
 `frontend/eslint.config.mjs` and `frontend/.prettierrc.json`; backend formatting/style rules are
 in `pom.xml` (Spotless) and `backend/checkstyle.xml`. Root-level whitespace/line-ending rules are
 in `.editorconfig` and `.gitattributes`.
