@@ -77,7 +77,7 @@ One app where you can **research a stock** (live quote, candlestick chart, indic
 | Add-ons outside the phases                                              | Razorpay wallet, n8n price alerts, Neo4j knowledge graph, multimodal multi-agent research desk                                                                                                 |
 | Live link                                                               | `TODO: confirm` – none found in the repo                                                                                                                                                       |
 
-Repo facts (as of 2026-12-05): 302 commits (2026-08-07 → 2026-12-05), 20 tables, 27 Flyway migrations, 33 REST endpoints (2 of them SSE streams), 24 GraphQL queries, 17 REST controllers.
+Repo facts (as of 2026-12-05): 327 commits (2026-08-07 → 2026-12-05), 21 tables, 28 Flyway migrations, 34 REST endpoints (2 of them SSE streams), 26 GraphQL queries, 17 REST controllers.
 
 ## 8. Related files
 

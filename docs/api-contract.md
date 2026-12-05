@@ -9,7 +9,7 @@ the feature you are building, and add new endpoints to the catalogue in the same
 
 ## Endpoint catalogue
 
-33 REST endpoints across 17 controllers (two of them SSE streams) and 24 GraphQL queries. There
+34 REST endpoints across 17 controllers (two of them SSE streams) and 26 GraphQL queries. There
 are no GraphQL mutations, because every write is REST.
 
 **Auth.** Unless a row says _public_, a request needs `Authorization: Bearer <access token>`. The
@@ -59,15 +59,16 @@ Google sign-in itself starts at `/oauth2/authorization/google` and returns to
 
 ### REST: AI
 
-| Method | Path                                 | Controller                | Purpose                                                                                                                              |
-| ------ | ------------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| POST   | `/api/v1/chat`                       | `ChatController`          | One chat turn with the tool-calling assistant                                                                                        |
-| DELETE | `/api/v1/chat`                       | `ChatController`          | Clear chat history and drop any staged trade (204)                                                                                   |
-| POST   | `/api/v1/chat/pending-order/confirm` | `PendingOrderController`  | Execute the staged trade. Only the user's Accept click calls this                                                                    |
-| POST   | `/api/v1/chat/pending-order/cancel`  | `PendingOrderController`  | Discard the staged trade                                                                                                             |
-| POST   | `/api/v1/agent/research/{symbol}`    | `ResearchAgentController` | Start a research run. Optional body `{objective, attachmentIds}`. Returns `{sessionId}` at once; the run continues in the background |
-| POST   | `/api/v1/attachments`                | `AttachmentController`    | Multipart upload of a chart image or PDF, sanitized and stored                                                                       |
-| POST   | `/api/v1/voice/transcribe`           | `VoiceController`         | Multipart audio to text with Whisper. Audio is never stored                                                                          |
+| Method | Path                                 | Controller                | Purpose                                                                                                                                                                                             |
+| ------ | ------------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/api/v1/chat`                       | `ChatController`          | One chat turn with the tool-calling assistant                                                                                                                                                       |
+| DELETE | `/api/v1/chat`                       | `ChatController`          | Clear chat history and drop any staged trade (204)                                                                                                                                                  |
+| POST   | `/api/v1/chat/pending-order/confirm` | `PendingOrderController`  | Execute the staged trade. Only the user's Accept click calls this                                                                                                                                   |
+| POST   | `/api/v1/chat/pending-order/cancel`  | `PendingOrderController`  | Discard the staged trade                                                                                                                                                                            |
+| POST   | `/api/v1/agent/research/{symbol}`    | `ResearchAgentController` | Start a research run. Optional body `{objective, attachmentIds}`. Returns `{sessionId}` at once; the run continues in the background                                                                |
+| POST   | `/api/v1/attachments`                | `AttachmentController`    | Multipart upload of a chart image or PDF, sanitized and stored                                                                                                                                      |
+| POST   | `/api/v1/voice/transcribe`           | `VoiceController`         | Multipart audio to text with Whisper. Audio is never stored                                                                                                                                         |
+| POST   | `/api/v1/backtests`                  | `BacktestController`      | Run a strategy backtest and save it (newest 50 kept). 400 invalid input, 404 unknown symbol, 502 ML/data failure, 503 when `ML_ENABLED=false`. See [strategy-backtester.md](strategy-backtester.md) |
 
 The attachment, voice and screenshot-import endpoints return 503 when `MULTIMODAL_ENABLED=false`.
 nginx allows them 12 MB bodies; every other route keeps the 1 MB default.
@@ -101,6 +102,11 @@ All require a JWT and return only the caller's own data where the data is per-us
 | Price alerts       | `alerts`                                                                                                                                      |
 | Knowledge graph    | `relatedCompanies(symbol, depth, limit)`, `companyNewsGraph(symbol, limit)` — `[]` when `NEO4J_ENABLED=false`                                 |
 | ML risk forecaster | `riskForecast(symbol)`, `riskForecastHistory(symbol, days)`, `riskRanking`, `portfolioRisk`, `modelCard` — null/empty when `ML_ENABLED=false` |
+| Backtester         | `backtestRuns(limit)` (newest first, default 20), `backtestRun(id)` — the caller's own runs only                                              |
+
+The backend also calls the internal ML service (never the browser): `POST /v1/volatility/predict`,
+`GET /v1/model/card` and `POST /v1/backtest/run`, each with the `X-ML-Key` shared secret. See
+[../ml/README.md](../ml/README.md).
 
 ### Health
 

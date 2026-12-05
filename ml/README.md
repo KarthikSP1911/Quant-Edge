@@ -8,14 +8,15 @@ and attributions. The full design and the decisions behind it are in
 
 ## Layout
 
-| Path                         | What                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------- |
-| `quantedge_ml/features.py`   | Feature engineering, shared by training and serving (no train/serve skew) |
-| `training/fetch_history.py`  | One-off Twelve Data download: 20 seeded symbols + SPY, 21 API calls       |
-| `training/build_features.py` | Raw bars → labelled table `data/features.parquet`                         |
-| `training/train.py`          | Walk-forward training + baselines + metrics + plots → `artifacts/`        |
-| `app/main.py`                | FastAPI service (`/health`, `/v1/volatility/predict`, `/v1/model/card`)   |
-| `artifacts/`                 | The trained model, `meta.json`, `metrics.json` and `plots/` (committed)   |
+| Path                         | What                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `quantedge_ml/features.py`   | Feature engineering, shared by training and serving (no train/serve skew)                   |
+| `training/fetch_history.py`  | One-off Twelve Data download: 20 seeded symbols + SPY, 21 API calls                         |
+| `training/build_features.py` | Raw bars → labelled table `data/features.parquet`                                           |
+| `training/train.py`          | Walk-forward training + baselines + metrics + plots → `artifacts/`                          |
+| `quantedge_ml/backtest.py`   | Strategy backtest engine (signals, next-open fills, costs, metrics)                         |
+| `app/main.py`                | FastAPI service (`/health`, `/v1/volatility/predict`, `/v1/model/card`, `/v1/backtest/run`) |
+| `artifacts/`                 | The trained model, `meta.json`, `metrics.json` and `plots/` (committed)                     |
 
 ## Retrain
 

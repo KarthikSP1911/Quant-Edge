@@ -19,7 +19,7 @@ Tips: speak slowly, one idea per sentence, pause after the hook. Don't memorise 
 
 ## B. 2-minute pitch (technical round intro)
 
-> "QuantEdge is a full-stack simulated trading platform with two AI features and an ML model. The frontend is **Next.js with TypeScript**; the backend is **Spring Boot 4 on Java 21** with **PostgreSQL** and **Flyway** migrations – 20 tables.
+> "QuantEdge is a full-stack simulated trading platform with two AI features and an ML model. The frontend is **Next.js with TypeScript**; the backend is **Spring Boot 4 on Java 21** with **PostgreSQL** and **Flyway** migrations – 21 tables.
 >
 > I split the API on purpose: **REST for writes, GraphQL for reads, and Server-Sent Events for push**. Market data comes from Finnhub and others, behind a **Redis cache-first layer**, so most page loads never hit an external API.
 >

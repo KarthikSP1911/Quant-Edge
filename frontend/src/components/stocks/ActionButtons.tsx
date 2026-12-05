@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import OrderTicket from '@/components/trade/OrderTicket'
 import CreateAlertDialog from '@/components/alerts/CreateAlertDialog'
@@ -69,6 +70,12 @@ export default function ActionButtons({ symbol, price }: { symbol: string; price
       >
         🔔 Set alert
       </button>
+      <Link
+        href={`/backtest?symbol=${encodeURIComponent(symbol)}`}
+        className="rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)]"
+      >
+        Backtest this stock
+      </Link>
 
       {showAlert && (
         <CreateAlertDialog symbol={symbol} price={price} onClose={() => setShowAlert(false)} />

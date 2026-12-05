@@ -408,6 +408,76 @@ type ModelCard {
     live: LiveTracking!
 }
 
+# --- Strategy backtester (runs need ML_ENABLED; saved history is always readable) ---
+
+# Fields that don't apply to the strategy type are null.
+type BacktestStrategy {
+    type: String!
+    fast: Int
+    slow: Int
+    period: Int
+    buyBelow: Float
+    sellAbove: Float
+    lookback: Int
+    exitLookback: Int
+}
+
+# Returns and drawdowns are fractions (0.12 = 12%). Null when undefined for the run.
+type BacktestMetrics {
+    totalReturn: Float
+    cagr: Float
+    annualVol: Float
+    sharpe: Float
+    sortino: Float
+    maxDrawdown: Float
+    maxDrawdownDays: Int
+    calmar: Float
+    trades: Int
+    winRate: Float
+    avgTradeReturn: Float
+    exposure: Float
+    finalEquity: Float
+}
+
+type BacktestPoint {
+    date: String!
+    value: Float!
+}
+
+type BacktestTrade {
+    entryDate: String!
+    entryPrice: Float!
+    exitDate: String
+    exitPrice: Float
+    returnPct: Float
+}
+
+type BacktestResult {
+    startDate: String!
+    endDate: String!
+    metrics: BacktestMetrics!
+    benchmarkMetrics: BacktestMetrics!
+    beta: Float
+    alpha: Float
+    equityCurve: [BacktestPoint!]!
+    benchmarkCurve: [BacktestPoint!]!
+    drawdownCurve: [BacktestPoint!]!
+    trades: [BacktestTrade!]!
+}
+
+type BacktestRun {
+    id: ID!
+    symbol: String!
+    strategy: BacktestStrategy!
+    requestedStartDate: String!
+    requestedEndDate: String!
+    initialCapital: Float!
+    commissionBps: Float!
+    slippageBps: Float!
+    createdAt: String!
+    result: BacktestResult!
+}
+
 type Query {
     companies: [Company!]!
     company(symbol: String!): Company
@@ -440,4 +510,7 @@ type Query {
     riskRanking: [RiskForecast!]!
     portfolioRisk: PortfolioRisk!
     modelCard: ModelCard
+    # Strategy backtester: the signed-in user's saved runs, newest first (limit 1-50, default 20).
+    backtestRuns(limit: Int): [BacktestRun!]!
+    backtestRun(id: ID!): BacktestRun
 }
