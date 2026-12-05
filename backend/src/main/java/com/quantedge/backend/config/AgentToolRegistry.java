@@ -10,10 +10,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Resolves which tool beans the research orchestrator wires up for a given run, by declared
- * category rather than a single hardcoded {@code toolObjects(researchAgentTools)} call. Today the
- * orchestrator always resolves the full set for a symbol-scoped research goal; this exists as the
- * seam for goal-scoped tool selection (e.g. a purely-informational objective never getting
- * {@code PROPOSE_TRADE}) without another rewrite of the orchestrator's tool wiring.
+ * category rather than a single hardcoded {@code toolObjects(...)} call. The supervisor resolves
+ * {@code DELEGATE} (handoffs to specialist agents) plus {@code PROPOSE_TRADE}; the read-only
+ * market tools now belong to the market data specialist, which builds its own callbacks.
  */
 @Component
 public class AgentToolRegistry {
@@ -22,15 +21,22 @@ public class AgentToolRegistry {
     public enum ToolCategory {
         READ_MARKET_DATA,
         READ_RAG,
-        PROPOSE_TRADE
+        PROPOSE_TRADE,
+        /** Handoffs to the specialist agents (chart vision, document analyst, market data, verifier). */
+        DELEGATE
     }
 
     private final ResearchAgentTools researchAgentTools;
     private final AgentProposalTools agentProposalTools;
+    private final SupervisorDelegationTools supervisorDelegationTools;
 
-    public AgentToolRegistry(ResearchAgentTools researchAgentTools, AgentProposalTools agentProposalTools) {
+    public AgentToolRegistry(
+            ResearchAgentTools researchAgentTools,
+            AgentProposalTools agentProposalTools,
+            SupervisorDelegationTools supervisorDelegationTools) {
         this.researchAgentTools = researchAgentTools;
         this.agentProposalTools = agentProposalTools;
+        this.supervisorDelegationTools = supervisorDelegationTools;
     }
 
     public List<ToolCallback> resolve(Set<ToolCategory> allowed) {
@@ -40,6 +46,9 @@ public class AgentToolRegistry {
         }
         if (allowed.contains(ToolCategory.PROPOSE_TRADE)) {
             toolObjects.add(agentProposalTools);
+        }
+        if (allowed.contains(ToolCategory.DELEGATE)) {
+            toolObjects.add(supervisorDelegationTools);
         }
         return List.of(MethodToolCallbackProvider.builder()
                 .toolObjects(toolObjects.toArray())

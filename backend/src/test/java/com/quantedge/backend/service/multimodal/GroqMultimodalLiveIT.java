@@ -7,8 +7,16 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 import com.quantedge.backend.config.MultimodalProperties;
+import com.quantedge.backend.entity.User;
+import com.quantedge.backend.service.agent.AgentRunContext;
+import com.quantedge.backend.service.agent.specialist.ChartReading;
+import com.quantedge.backend.service.agent.specialist.ChartVisionAgent;
+import com.quantedge.backend.service.agent.specialist.SpecialistRunner;
+import com.quantedge.backend.service.agent.specialist.Verification;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.mock.web.MockMultipartFile;
 
 /**
@@ -26,6 +34,52 @@ class GroqMultimodalLiveIT {
         properties.setVisionModel(System.getenv().getOrDefault("GROQ_VISION_MODEL", "qwen/qwen3.8-27b"));
         properties.setSttModel(System.getenv().getOrDefault("GROQ_STT_MODEL", "whisper-large-v3-turbo"));
         return properties;
+    }
+
+    private static SpecialistRunner liveRunner() {
+        OpenAiChatModel chatModel = OpenAiChatModel.builder()
+                .options(OpenAiChatOptions.builder()
+                        .apiKey(System.getenv("GROQ_API_KEY"))
+                        .baseUrl(GROQ_BASE_URL)
+                        .model("openai/gpt-oss-120b")
+                        .build())
+                .build();
+        return new SpecialistRunner(chatModel, 2048);
+    }
+
+    private static AgentRunContext liveContext() {
+        return AgentRunContext.standalone(User.builder().build(), java.util.List.of(), 6);
+    }
+
+    @Test
+    void visionModelReadsAnImageSentAsSpringAiMediaIntoATypedResult() {
+        ChartReading reading = liveRunner()
+                .runStructured(
+                        liveContext(),
+                        liveProperties().getVisionModel(),
+                        ChartVisionAgent.SYSTEM_PROMPT,
+                        "Question: Which way is the line going?",
+                        java.util.List.of(TestMedia.image("png", 400, 200)),
+                        ChartReading.class);
+
+        // TestMedia draws one red line rising from bottom-left to top-right.
+        assertThat(reading.trend()).isEqualToIgnoringCase("UP");
+    }
+
+    @Test
+    void textModelReturnsAParsableVerification() {
+        Verification verification = liveRunner()
+                .runStructured(
+                        liveContext(),
+                        "openai/gpt-oss-120b",
+                        "Check each claim against: 30-session low 171.20, high 199.80. Within 2% is CONFIRMED.",
+                        "Claims:" + System.lineSeparator() + "Support at 180" + System.lineSeparator()
+                                + "30-day high near 200",
+                        java.util.List.of(),
+                        Verification.class);
+
+        assertThat(verification.claims()).hasSize(2);
+        assertThat(verification.claims().get(1).status()).isEqualTo(Verification.Status.CONFIRMED);
     }
 
     @Test
