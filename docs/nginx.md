@@ -37,18 +37,22 @@ docker run --rm -v "$PWD/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
 
 ## Routing table
 
-| Location                                          | Upstream     | Settings                                    | Why                                                                                                                              |
-| ------------------------------------------------- | ------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `/healthz`                                        | nginx itself | `return 200`                                | Compose healthcheck; independent of the upstreams                                                                                |
-| `/api/orders/stream`, `/api/v1/agent/trace/*`     | backend      | buffering off, gzip off, 1860s read timeout | SSE. Buffering would hold events until a buffer fills. The backend's emitters last 30 minutes, so the timeout is just above that |
-| `/api/v1/chat/*`, `/api/v1/agent/*`               | backend      | 180s read timeout                           | Chat and the research agent wait on Groq, well past nginx's 60s default                                                          |
-| `/api/webhooks/razorpay`                          | backend      | request buffering on                        | The raw body must arrive untouched so the HMAC signature still verifies                                                          |
-| `/api/*`, `/graphql`                              | backend      | 60s read timeout                            | Normal REST and GraphQL                                                                                                          |
-| `/oauth2/authorization/*`, `/login/oauth2/code/*` | backend      | defaults                                    | Spring Security's Google sign-in endpoints. Not all of `/oauth2/*`: the frontend owns the `/oauth2/callback` page                |
-| `/`                                               | frontend     | websocket upgrade headers                   | Pages, static assets, Next.js dev HMR                                                                                            |
+| Location                                                                                 | Upstream     | Settings                                    | Why                                                                                                                              |
+| ---------------------------------------------------------------------------------------- | ------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `/healthz`                                                                               | nginx itself | `return 200`                                | Compose healthcheck; independent of the upstreams                                                                                |
+| `/api/orders/stream`, `/api/v1/agent/trace/*`                                            | backend      | buffering off, gzip off, 1860s read timeout | SSE. Buffering would hold events until a buffer fills. The backend's emitters last 30 minutes, so the timeout is just above that |
+| `/api/v1/chat/*`, `/api/v1/agent/*`                                                      | backend      | 180s read timeout                           | Chat and the research agent wait on Groq, well past nginx's 60s default                                                          |
+| `/api/webhooks/razorpay`                                                                 | backend      | request buffering on                        | The raw body must arrive untouched so the HMAC signature still verifies                                                          |
+| `/api/v1/attachments`, `/api/v1/voice/transcribe`, `/api/v1/portfolio/import-screenshot` | backend      | 12 MB body, 120s read timeout               | Chart/PDF uploads, voice recordings and broker screenshots; the vision and speech models can take a while                        |
+| `/api/*`, `/graphql`                                                                     | backend      | 60s read timeout, 1 MB body                 | Normal REST and GraphQL                                                                                                          |
+| `/oauth2/authorization/*`, `/login/oauth2/code/*`                                        | backend      | defaults                                    | Spring Security's Google sign-in endpoints. Not all of `/oauth2/*`: the frontend owns the `/oauth2/callback` page                |
+| `/`                                                                                      | frontend     | websocket upgrade headers                   | Pages, static assets, Next.js dev HMR                                                                                            |
 
-Regex locations take priority over the `/api/` prefix, so SSE and chat never fall into the generic
-block.
+Regex locations take priority over the `/api/` prefix, so SSE, chat and uploads never fall into the
+generic block. The server-wide body limit is 1 MB; only the upload routes raise it.
+
+The optional ML service is not routed through nginx. Only the backend calls it, over the Compose
+network.
 
 ## Forwarded headers
 
@@ -83,3 +87,4 @@ Google redirect URI. `X-Forwarded-Proto` is already passed through.
 | `502 Bad Gateway` right after `up`                                        | A container is still starting; nginx resolves `backend` and `frontend` at boot. Check `docker compose ps` and restart nginx |
 | Razorpay webhook returns 400                                              | A proxy in front of nginx is rewriting the body; the signature is computed over the raw bytes                               |
 | Google sign-in: `redirect_uri_mismatch`                                   | The redirect URI in the Google console does not match the public origin                                                     |
+| Uploading a chart, PDF or voice note fails with `413`                     | The file is over 12 MB, or a proxy in front of nginx has a lower body limit                                                 |

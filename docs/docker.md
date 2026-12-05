@@ -10,14 +10,24 @@ docker compose --profile local up --build
 
 Starts everything: `postgres`, `redis` + `redis-http` (a REST-protocol sidecar — see below),
 `zookeeper` + `kafka`, `n8n` (optional price-alert notifications, see below), `neo4j` (optional
-knowledge graph, see below), `backend`, `frontend`. No `.env` required; every backend env var has
-a Docker-friendly default (see `backend/src/main/resources/application.properties`).
+knowledge graph, see below), `ml` (optional risk forecaster, see below), `backend`, `frontend` and
+`nginx`. No `.env` required; every backend env var has a Docker-friendly default (see
+`backend/src/main/resources/application.properties`).
 
 - App (via nginx): http://localhost (set `NGINX_PORT` to use another host port)
 - Backend: http://localhost:8080 (health: http://localhost:8080/actuator/health)
 - Frontend: http://localhost:3000
 - n8n editor (only if you set `N8N_ENABLED=true`): http://localhost:5678
 - Neo4j Browser (only if `NEO4J_ENABLED=true`): http://localhost:7474
+- ML service (health only; `/v1` needs `X-ML-Key`): http://localhost:8001/health
+
+## Profiles
+
+| Profile | Services it adds                                                                        |
+| ------- | --------------------------------------------------------------------------------------- |
+| (none)  | `backend`, `frontend`, `nginx` — bring your own hosted infra via `.env`                 |
+| `local` | `postgres`, `redis`, `redis-http`, `zookeeper`, `kafka`, `n8n`, `neo4j`, `ml`           |
+| `ml`    | `ml` only, e.g. `docker compose --profile ml up -d ml` next to a backend run from Maven |
 
 ## nginx reverse proxy
 
@@ -48,6 +58,16 @@ the `local` profile either way (it's cheap to leave running), but the backend ne
 connection to it unless the flag is `true`. Bound to `127.0.0.1:7474`/`7687` only. See README's
 "Knowledge Graph" section.
 
+**ML note**: the `ml` service (built from `ml/`) is stateless: the trained model is baked into the
+image from the committed `ml/artifacts/`, and the backend sends it price bars. It starts under the
+`local` and `ml` profiles, bound to `127.0.0.1:8001`, with `ML_SHARED_SECRET` defaulting to a local
+placeholder. The backend only calls it when `ML_ENABLED=true`, so nothing depends on it being up.
+See [ml-risk-forecaster.md](ml-risk-forecaster.md).
+
+**Upload limits**: the attachment, voice and screenshot-import routes accept up to 12 MB through
+nginx (1 MB elsewhere), matching the backend's own multipart limits (10 MB per file, 12 MB per
+request, in `application.properties`).
+
 ## Mode 2 — external/hosted infra
 
 Provide a `.env` at the repo root with hosted connection details (Neon Postgres, Upstash Redis,
@@ -57,8 +77,9 @@ Aiven Kafka — see `.env.example`), then:
 docker compose up nginx backend frontend --build
 ```
 
-The `postgres`/`redis`/`redis-http`/`zookeeper`/`kafka` services are gated behind the `local`
-profile, so they don't start; `backend` reads connection details straight from `.env`.
+The `postgres`/`redis`/`redis-http`/`zookeeper`/`kafka` services (and the `n8n`/`neo4j`/`ml`
+add-ons) are gated behind profiles, so they don't start; `backend` reads connection details
+straight from `.env`. Add `--profile ml` to run the ML service next to hosted infra.
 
 ## Health checks
 
