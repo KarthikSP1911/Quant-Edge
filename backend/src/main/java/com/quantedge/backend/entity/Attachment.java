@@ -18,6 +18,7 @@ import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
@@ -26,10 +27,14 @@ import lombok.ToString;
  * holdings screenshot. Images are stored already normalized (re-encoded PNG, metadata stripped,
  * downscaled); PDFs are stored as uploaded with their per-page text extracted alongside. Raw bytes
  * are purged after a retention window, but the extracted text is kept.
+ *
+ * <p>Equality is by id only, so attachments can sit in sets outside a session without touching the
+ * lazy {@code user} proxy or comparing megabytes of content.
  */
 @Entity
 @Table(name = "attachments")
 @Data
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
@@ -37,6 +42,7 @@ public class Attachment {
 
     @Id
     @Builder.Default
+    @EqualsAndHashCode.Include
     private UUID id = UUID.randomUUID();
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
