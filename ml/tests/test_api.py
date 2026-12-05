@@ -48,6 +48,7 @@ def test_predict_contract(client):
     assert f["regime"] in {"LOW", "NORMAL", "HIGH"}
     assert 0 < f["predictedVol"] < 5
     assert abs(f["probLow"] + f["probNormal"] + f["probHigh"] - 1) < 1e-3
+    assert 0 < f["regimeLo"] < f["regimeHi"] and f["horizonDays"] == 5
     assert len(f["drivers"]) == 3 and all(d["label"] for d in f["drivers"])
 
 

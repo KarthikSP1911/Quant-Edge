@@ -71,6 +71,7 @@ class Driver(BaseModel):
 class Forecast(BaseModel):
     symbol: str
     asOf: str
+    horizonDays: int
     predictedVol: float  # annualized, median forecast of the next 5 trading days
     recentVol: float  # realized over the past 22 trading days
     typicalVol: float  # this stock's median weekly vol over the past year
@@ -78,6 +79,8 @@ class Forecast(BaseModel):
     probLow: float
     probNormal: float
     probHigh: float
+    regimeLo: float  # this stock's LOW / HIGH cut-offs on asOf (annualized vol)
+    regimeHi: float
     drivers: list[Driver]
     modelVersion: str
 
@@ -116,6 +119,7 @@ def forecast_one(series: Series, market: pd.DataFrame) -> Forecast | None:
     return Forecast(
         symbol=series.symbol,
         asOf=str(last["date"].date()),
+        horizonDays=meta["horizon_days"],
         predictedVol=round(pred, 6),
         recentVol=round(float(last["rv_22"]), 6),
         typicalVol=round(float(np.exp(trailing.median())), 6),
@@ -123,6 +127,8 @@ def forecast_one(series: Series, market: pd.DataFrame) -> Forecast | None:
         probLow=round(p_low, 4),
         probNormal=round(max(0.0, 1.0 - p_low - p_high), 4),
         probHigh=round(p_high, 4),
+        regimeLo=round(lo, 6),
+        regimeHi=round(hi, 6),
         drivers=[Driver(feature=k, label=LABELS[k], impact=round(float(v), 4)) for k, v in top],
         modelVersion=meta["version"],
     )
