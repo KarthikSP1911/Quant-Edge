@@ -3,6 +3,7 @@
 import type { StockDetail } from '@/types/stock'
 import { formatPrice, formatChangePercent } from '@/lib/utils/format'
 import CompanyLogo from '@/components/companies/CompanyLogo'
+import StockRiskBadge from '@/components/risk/StockRiskBadge'
 
 export default function StockHeader({ stock }: { stock: StockDetail }) {
   const positive = stock.changePercent >= 0
@@ -22,6 +23,9 @@ export default function StockHeader({ stock }: { stock: StockDetail }) {
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">
             {stock.sector} &middot; {stock.industry}
           </p>
+          <div className="mt-2">
+            <StockRiskBadge symbol={stock.symbol} />
+          </div>
         </div>
       </div>
 

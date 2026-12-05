@@ -8,6 +8,7 @@ import HoldingsPreview from '@/components/dashboard/HoldingsPreview'
 import WatchlistPreview from '@/components/dashboard/WatchlistPreview'
 import QuickActions from '@/components/dashboard/QuickActions'
 import ExportButtons from '@/components/shared/ExportButtons'
+import PortfolioRiskCard from '@/components/risk/PortfolioRiskCard'
 
 export default function DashboardPage() {
   const { data, isLoading, isError, refetch } = useDashboard()
@@ -39,6 +40,8 @@ export default function DashboardPage() {
           <QuickActions />
 
           <HoldingsPreview />
+
+          <PortfolioRiskCard />
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <section>

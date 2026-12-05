@@ -12,6 +12,7 @@ import RangeToggle from '@/components/stocks/RangeToggle'
 import OverlayToggles, { type OverlayState } from '@/components/stocks/OverlayToggles'
 import ActionButtons from '@/components/stocks/ActionButtons'
 import StockNotesSection from '@/components/stocks/StockNotesSection'
+import RiskForecastCard from '@/components/risk/RiskForecastCard'
 import {
   StockDetailError,
   StockDetailSkeleton,
@@ -75,6 +76,8 @@ export default function StockDetailPage() {
           <IndicatorPanel title="MACD (12, 26, 9)" series={macdSeries} />
         )}
       </div>
+
+      <RiskForecastCard symbol={stock.symbol} />
 
       {stock.description && (
         <section className="rounded-lg border border-[var(--color-border)] p-4">

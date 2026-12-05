@@ -3,6 +3,9 @@
 import Link from 'next/link'
 import type { Company } from '@/types/company'
 import CompanyLogo from '@/components/companies/CompanyLogo'
+import RiskBadge from '@/components/risk/RiskBadge'
+import type { RiskForecast } from '@/types/risk'
+import { formatVol } from '@/lib/utils/risk'
 
 function CompanyIdentity({ company }: { company: Company }) {
   return (
@@ -41,16 +44,31 @@ function RemoveButton({
   )
 }
 
+function ForecastRisk({ forecast }: { forecast?: RiskForecast }) {
+  if (!forecast) return <span className="text-[var(--color-text-muted)]">—</span>
+  return (
+    <span className="inline-flex items-center gap-2">
+      <RiskBadge regime={forecast.regime} />
+      <span className="text-xs text-[var(--color-text-secondary)]">
+        {formatVol(forecast.predictedVol, 0)}
+      </span>
+    </span>
+  )
+}
+
 export default function WatchlistTable({
   companies,
   onRemove,
   removingSymbol,
   limit,
+  risk,
 }: {
   companies: Company[]
   onRemove: (symbol: string) => void
   removingSymbol: string | null
   limit?: number
+  /** Latest ML forecast per symbol; adds a "Forecast risk" column when given. */
+  risk?: Record<string, RiskForecast>
 }) {
   const visible = limit ? companies.slice(0, limit) : companies
 
@@ -64,6 +82,7 @@ export default function WatchlistTable({
               <th className="px-4 py-3 font-medium">Company</th>
               <th className="px-4 py-3 font-medium">Sector</th>
               <th className="px-4 py-3 font-medium">Industry</th>
+              {risk && <th className="px-4 py-3 font-medium">Forecast risk (5d)</th>}
               <th className="px-4 py-3 text-right font-medium"></th>
             </tr>
           </thead>
@@ -83,6 +102,11 @@ export default function WatchlistTable({
                 </td>
                 <td className="px-4 py-3 text-[var(--color-text-secondary)]">{company.sector}</td>
                 <td className="px-4 py-3 text-[var(--color-text-secondary)]">{company.industry}</td>
+                {risk && (
+                  <td className="px-4 py-3">
+                    <ForecastRisk forecast={risk[company.symbol]} />
+                  </td>
+                )}
                 <td className="px-4 py-3 text-right">
                   <RemoveButton
                     onRemove={() => onRemove(company.symbol)}
@@ -105,6 +129,7 @@ export default function WatchlistTable({
           >
             <div className="flex items-center justify-between gap-3">
               <CompanyIdentity company={company} />
+              {risk && <ForecastRisk forecast={risk[company.symbol]} />}
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
               <span>{company.sector}</span>
