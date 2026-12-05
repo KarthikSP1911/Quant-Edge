@@ -77,6 +77,23 @@ services:
         sync: false
       - key: NEO4J_PASSWORD
         sync: false
+      # ML risk forecaster (feature flag, default off). Set ML_SERVICE_URL to the quantedge-ml
+      # service's URL, e.g. https://quantedge-ml.onrender.com; the shared secret is generated on
+      # that service and copied here. See docs/ml-risk-forecaster.md.
+      - key: ML_ENABLED
+        value: "false"
+      - key: ML_SERVICE_URL
+        sync: false
+      - key: ML_SHARED_SECRET
+        fromService:
+          type: web
+          name: quantedge-ml
+          envVarKey: ML_SHARED_SECRET
+      # A free ML instance sleeps when idle and can take close to a minute to wake for the nightly run.
+      - key: ML_TIMEOUT_MS
+        value: "90000"
+      - key: ML_RISK_CRON
+        value: "0 30 22 * * MON-FRI"
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -111,3 +128,16 @@ services:
         sync: false
       - key: NEXT_PUBLIC_RAZORPAY_KEY_ID
         sync: false
+
+  # ML risk forecaster: serves the committed LightGBM model (ml/artifacts). Only the backend calls
+  # it, once per weekday, so a free instance that sleeps when idle is fine.
+  - type: web
+    name: quantedge-ml
+    runtime: docker
+    dockerContext: ./ml
+    dockerfilePath: ./ml/Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ML_SHARED_SECRET
+        generateValue: true
