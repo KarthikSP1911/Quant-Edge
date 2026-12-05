@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Raw market data and the training table are re-downloadable (training/fetch_history.py)
+data/
