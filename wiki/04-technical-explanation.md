@@ -106,7 +106,7 @@ Wallet top-up writes its own audit row because the webhook has no `SecurityConte
 ## Module 5 – GraphQL reads
 
 **Files:** `backend/src/main/resources/graphql/schema.graphqls`, `…/resolver/*Resolver.java`.
-Example (`PortfolioResolver`): `@QueryMapping public PortfolioSummaryResponse portfolio(@AuthenticationPrincipal User user)`. 16 queries (companies, stockDetail, dashboard, portfolio, orders, activityTimeline, stockComparison, portfolioTimeMachine, chatHistory, pendingOrder, researchNotes, walletTransactions…). Frontend helpers live in `frontend/src/lib/graphql/`, wrapped by React Query hooks in `src/hooks/`.
+Example (`PortfolioResolver`): `@QueryMapping public PortfolioSummaryResponse portfolio(@AuthenticationPrincipal User user)`. 24 queries (companies, stockDetail, dashboard, portfolio, orders, activityTimeline, stockComparison, portfolioTimeMachine, chatHistory, pendingOrder, researchNotes, walletTransactions, alerts, relatedCompanies, companyNewsGraph, and five ML risk queries: riskForecast, riskForecastHistory, riskRanking, portfolioRisk, modelCard). No mutations: every write is REST. Frontend helpers live in `frontend/src/lib/graphql/`, wrapped by React Query hooks in `src/hooks/`.
 Why GraphQL for reads: the dashboard needs positions + quotes + watchlist in one trip; the UI picks fields.
 
 ---
@@ -127,13 +127,16 @@ Flow: `POST /api/wallet/checkout-session` creates a Razorpay Order server-side +
 - `ChatService.chat`: loads the last 50 messages, calls `chatClient.prompt().messages(messages).tools(chatTools).call()`, stores USER + ASSISTANT rows in `chat_history`.
 - `ChatTools` uses Spring AI's `@Tool` / `@ToolParam`; tools return an `"Error executing …"` string on failure so the model can recover.
 - **Safety by design:** the only trade-related tool is `placeOrder`, which calls `pendingOrderService.stage(...)`. Confirm/cancel exist **only** as authenticated REST endpoints (`PendingOrderController`) that the UI calls on button click. The model physically has no tool to execute money movement.
+- `analyzeAttachment` hands a chart image or PDF the user attached to the matching specialist agent (Chart Vision / Document Analyst); the chat model itself never sees raw media, and the reply is labelled as a perception to double-check.
 - `pending_actions` has a **partial unique index** (`WHERE status = 'PENDING'`) → at most one open proposal per user, enforced by the DB (V21).
 
 ---
 
 ## Module 8 – Research agent (plan → act → observe → validate)
 
-**Files:** `…/service/agent/ResearchAgentOrchestrator.java`, `AgentRunStateMachine.java`, `RetryingToolExecutor.java`, `DefaultRetryClassifier.java`, `config/AgentGuardrailProperties.java`, `AgentToolRegistry.java`, `ResearchAgentTools.java`, `AgentProposalTools.java`, `service/SseTraceService.java`; frontend `components/research/ResearchAgentBody.tsx`.
+The agent is now a **supervisor over specialist agents** (the "Multimodal Research Desk"). The supervisor's only tools are four handoffs (`SupervisorDelegationTools`: `analyzeChart` → Chart Vision, `analyzeDocument` → Document Analyst, `getMarketData` → Market Data, `verifyClaims` → Verifier) plus `proposeTrade`. Specialists live in `…/service/agent/specialist/`; the ones that read user files have **no tools at all**, so text hidden in a PDF or image can't trigger an action. The Verifier checks what the vision model "saw" against OHLC data fetched in code. All agents in a run share one LLM-call budget (`quantedge.ai.multimodal.max-llm-calls-per-run=14`) to stay inside Groq's 30/min. Details: [README "Multimodal Multi-Agent Research Desk"](../README.md#multimodal-multi-agent-research-desk).
+
+**Files:** `…/service/agent/ResearchAgentOrchestrator.java`, `config/SupervisorDelegationTools.java`, `service/agent/specialist/*`, `AgentRunStateMachine.java`, `RetryingToolExecutor.java`, `DefaultRetryClassifier.java`, `config/AgentGuardrailProperties.java`, `AgentToolRegistry.java`, `ResearchAgentTools.java`, `AgentProposalTools.java`, `service/SseTraceService.java`; frontend `components/research/ResearchAgentBody.tsx`.
 
 What the loop really does (read the code, not just the README):
 
@@ -148,7 +151,7 @@ What the loop really does (read the code, not just the README):
 9. Optional `proposeTrade` → stage → run enters `AWAITING_APPROVAL`, polling every second up to 300 s.
 10. If max steps hit: one forced tool-free synthesis call, status `MAX_STEPS_REACHED`. Report saved as a `ResearchNote` (`generated_by = AGENT`).
 
-The README lists 5 phases; the code has more (`VALIDATE`, `AWAITING_APPROVAL`) – README is slightly stale.
+Step phases (`AgentStepPhase`): `PLAN`, `TOOL_CALL`, `OBSERVATION`, `REPLAN`, `VALIDATE`, `AWAITING_APPROVAL`, `FINAL` – the README now lists all seven.
 
 **Bug story:** Groq returned a `reasoning_content` field that Spring AI echoed back on replay → HTTP 400. Fix: `ReasoningContentSupport.strip(messages)` before each `chatModel.call` (commit `9436e37`; found only by an end-to-end run because mocked tests didn't exercise it).
 
@@ -165,6 +168,36 @@ The README lists 5 phases; the code has more (`VALIDATE`, `AWAITING_APPROVAL`) �
 
 ---
 
+## Module 9b – Multimodal intake (attachments, voice, screenshot import)
+
+**Files:** `…/service/multimodal/AttachmentService.java`, `VoiceTranscriptionService.java`, `PortfolioImportService.java`, `controller/AttachmentController.java`, `VoiceController.java`, `PortfolioImportController.java`, `scheduler/AttachmentPurgeScheduler.java`.
+
+- **Sanitized uploads** (`POST /api/v1/attachments`): file type from **magic bytes**, not the declared content type; images decoded and re-encoded as PNG (strips EXIF), downscaled, refused above 40 MP; PDFs ≤ 10 MB / 30 pages, text extracted per page with **PDFBox** and shown to models inside `<untrusted_document>` tags. Raw bytes purged after 7 days.
+- **Scoping:** a run links at most 5 of the user's own attachments (`agent_run_attachments`); an id outside that set is refused, so a model-supplied argument can't reach another user's file.
+- **Voice** (`POST /api/v1/voice/transcribe`): Whisper turns audio into text in the input box for the user to check. It's an input adapter, not an agent, and audio is never stored.
+- **Screenshot import** (`POST /api/v1/portfolio/import-screenshot`): a vision agent reads holdings, code checks each row (ticker exists, average cost inside the 52-week range), and the user gets an editable list – **never an order**.
+
+---
+
+## Module 9c – Optional add-ons: price alerts, knowledge graph
+
+- **Price alerts** (`AlertEvaluationService`, `NotificationDispatcher`): a second Kafka consumer group on `stock-prices` evaluates alerts (it can never break order matching). Double-firing is prevented by an **atomic DB claim** (`UPDATE … WHERE last_fired_at < cooldown`), not a cache. The fire and a `notification_outbox` row are written in **one transaction** (transactional outbox); a dispatcher sends an **HMAC-signed** webhook to n8n with retries and backoff, behind `N8N_ENABLED`. Backend + API only: no frontend page yet.
+- **Knowledge graph** (`…/graph/`): Neo4j nodes for Company/Sector/NewsArticle/ResearchNote, written with idempotent `MERGE`, read with parameterized Cypher (`relatedCompanies`, `companyNewsGraph`). Every bean is conditional on `NEO4J_ENABLED`; the graph can be rebuilt from Postgres via an admin endpoint.
+
+---
+
+## Module 9d – ML risk forecaster (Phase 7)
+
+**Files:** `ml/` (Python), `…/ml/RiskForecastJob.java`, `RiskForecastScheduler.java`, `MlRiskClient.java`, `VolatilityMath.java`, `service/RiskQueryService.java`, `resolver/RiskResolver.java`; frontend `components/risk/*`, `hooks/useRisk.ts`, `app/(app)/model/page.tsx`.
+
+- **What it predicts:** each stock's realized volatility over the next 5 trading days, plus LOW / NORMAL / HIGH regime probabilities and the top 3 TreeSHAP drivers. Volatility, not price direction, because volatility clusters and can be forecast honestly.
+- **Training (offline):** 20 years of daily bars for 20 stocks + SPY, 15 leak-free features (a test changes future bars and checks no feature moves), LightGBM, **walk-forward** evaluation over 17 test years with an embargo. Beats HAR-RV, EWMA and persistence (RMSE 0.490 vs 0.514 for HAR-RV). The regime call is modest (macro-F1 0.447) and the docs say so.
+- **Serving (online):** after each US close, `RiskForecastJob` loads bars cache-first, posts them to the stateless FastAPI service (`X-ML-Key` secret), upserts `risk_forecasts`, sends a `risk-alert` SSE to holders when a stock turns HIGH, and backfills `realized_vol` for live tracking.
+- **Portfolio VaR:** σ$ = √(wᵀ D C D w) with a 66-day correlation matrix C cached in Redis; 1-day 95% VaR = 1.645 · σ$ / √252.
+- **Flag:** `ML_ENABLED` (default off). Off means no ML call, null/empty GraphQL results, hidden UI. Full write-up: [docs/ml-risk-forecaster.md](../docs/ml-risk-forecaster.md).
+
+---
+
 ## Module 10 – Time Machine, comparison, exports
 
 - `TimeMachineService`: replays all `OrderExecution`s up to a date (`TransactionReplayer`), prices holdings with historical candles, ranks best/worst decisions. Cash = **hard-coded 10,000 start + replayed cash delta** (so wallet top-ups are not reflected – known gap).
@@ -175,10 +208,10 @@ The README lists 5 phases; the code has more (`VALIDATE`, `AWAITING_APPROVAL`) �
 
 ## Module 11 – Frontend structure
 
-- **Routing:** `src/app/(app)/*` (dashboard, companies, stocks/[symbol], orders, portfolio, watchlist, compare, activity, wallet, research, chat) share `layout.tsx` with `OrderStreamListener`, `AppTopbar`, `MarketStatusBanner`, `ChatWidget`. `(auth)/login|register` and `oauth2/callback` are public.
+- **Routing:** `src/app/(app)/*` (dashboard, companies, stocks/[symbol], orders, portfolio, portfolio/time-machine, watchlist, compare, activity, wallet, research, chat, model) share `layout.tsx` with `OrderStreamListener`, `AppTopbar`, `MarketStatusBanner`, `ChatWidget`. `(auth)/login|register` and `oauth2/callback` are public.
 - **State:** server state = React Query (`Providers`, `staleTime: 60_000`); form state = react-hook-form; no global store (the `stores/` folder only has `.gitkeep`).
 - **Hooks:** one hook per feature (`useDashboard`, `usePlaceOrder`, `useOrderStream`…) so components stay presentational.
-- **SSE:** `lib/sse/orderStream.ts` builds `EventSource(.../api/orders/stream?token=…)` and listens for `order-fill`.
+- **SSE:** `lib/sse/orderStream.ts` builds `EventSource(.../api/orders/stream?token=…)` and listens for `order-fill` and `risk-alert`.
 - **Config:** `lib/config.ts` – `API_BASE_URL` (empty = relative, same-origin) and `DIRECT_BACKEND_URL` for SSE/OAuth.
 
 ---
@@ -205,22 +238,25 @@ See section 5 of [03-architecture.md](03-architecture.md).
 
 ## Design patterns used
 
-| Pattern                                                  | Where                                                                          |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Layered architecture (controller → service → repository) | whole backend                                                                  |
-| DTO + Mapper                                             | `dto/`, `mapper/` (MapStruct)                                                  |
-| Cache-aside                                              | `QuoteService`, `*Cache`                                                       |
-| Observer / pub-sub                                       | Kafka topics, `OrderSseRegistry`                                               |
-| Strategy                                                 | `ChunkerFactory` → `FixedSizeChunker` / `RecursiveChunker` / `SemanticChunker` |
-| State machine                                            | `AgentRunStateMachine` + `AgentRunStatus`                                      |
-| Proxy / AOP                                              | `@Auditable`, `@Transactional`                                                 |
-| Pure-function domain logic                               | `OrderTriggerEvaluator`                                                        |
-| Human-in-the-loop (approval gate)                        | `PendingOrderService`                                                          |
-| Retry with classification                                | `RetryingToolExecutor`, `RetryClassifier`                                      |
+| Pattern                                                  | Where                                                                                   |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Layered architecture (controller → service → repository) | whole backend                                                                           |
+| DTO + Mapper                                             | `dto/`, `mapper/` (MapStruct)                                                           |
+| Cache-aside                                              | `QuoteService`, `*Cache`                                                                |
+| Observer / pub-sub                                       | Kafka topics, `OrderSseRegistry`                                                        |
+| Strategy                                                 | `ChunkerFactory` → `FixedSizeChunker` / `RecursiveChunker` / `SemanticChunker`          |
+| State machine                                            | `AgentRunStateMachine` + `AgentRunStatus`                                               |
+| Proxy / AOP                                              | `@Auditable`, `@Transactional`                                                          |
+| Pure-function domain logic                               | `OrderTriggerEvaluator`                                                                 |
+| Human-in-the-loop (approval gate)                        | `PendingOrderService`                                                                   |
+| Retry with classification                                | `RetryingToolExecutor`, `RetryClassifier`                                               |
+| Supervisor / specialist agents                           | `ResearchAgentOrchestrator` + `SupervisorDelegationTools` + `service/agent/specialist/` |
+| Transactional outbox                                     | `notification_outbox` + `NotificationDispatcher`                                        |
+| Feature flags (conditional beans)                        | `N8N_ENABLED`, `NEO4J_ENABLED`, `ML_ENABLED`, `MULTIMODAL_ENABLED`                      |
 
 ## Security measures (summary)
 
-BCrypt passwords · two JWT secrets · 15-min access tokens · rotating, hashed, httpOnly refresh tokens with reuse detection · login lockout · OAuth email-verified check + pre-hijack fix · CORS allow-list with credentials · stateless sessions · secrets only via env vars (`.env.example`) · Razorpay HMAC verification · webhook refuses without secret · LLM cannot execute trades · agent has read-only + propose tools only · non-root Docker users · `server_tokens off` in nginx · per-user ownership check on the agent trace stream (`sseTraceService.isOwner`) and on order cancel (`filter(o -> o.getUser().getId().equals(...))`).
+BCrypt passwords · two JWT secrets · 15-min access tokens · rotating, hashed, httpOnly refresh tokens with reuse detection · login lockout · OAuth email-verified check + pre-hijack fix · CORS allow-list with credentials · stateless sessions · secrets only via env vars (`.env.example`) · Razorpay HMAC verification · webhook refuses without secret · LLM cannot execute trades · agent has read-only + propose tools only · file-reading agents have no tools (prompt-injection boundary) · uploads type-checked by magic bytes and re-encoded · attachment ids scoped per run and per user · ML service behind a shared secret, 503 when unset · non-root Docker users · `server_tokens off` in nginx · per-user ownership check on the agent trace stream (`sseTraceService.isOwner`) and on order cancel (`filter(o -> o.getUser().getId().equals(...))`).
 
 ---
 
@@ -265,6 +301,12 @@ BCrypt passwords · two JWT secrets · 15-min access tokens · rotating, hashed,
 | Tool calling                          | LLM returns a structured request to run a function                                            |
 | Agent loop                            | Plan → act → observe → repeat with guardrails                                                 |
 | Human-in-the-loop                     | A person must approve a risky action                                                          |
+| Multi-agent (supervisor/specialist)   | One planner delegates sub-tasks to narrower agents with their own models and tools            |
+| Prompt injection                      | Instructions hidden in input data (a PDF, an image) that try to steer the model               |
+| Transactional outbox                  | Write the event row in the same DB transaction as the change; send it later, with retries     |
+| Walk-forward validation               | Train only on the past, test on the next period, roll forward – no future leakage             |
+| Volatility / VaR                      | How much a price swings / the loss not exceeded on 95% of days                                |
+| SHAP values                           | Per-feature contributions that add up to one prediction                                       |
 | HMAC signature                        | Hash with a secret key proving the message wasn't forged                                      |
 | Webhook                               | Server-to-server callback when an event happens                                               |
 | Reverse proxy                         | Server (nginx) forwarding requests to internal services                                       |

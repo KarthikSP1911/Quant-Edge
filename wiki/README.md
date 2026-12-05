@@ -1,6 +1,6 @@
 # QuantEdge Interview Wiki
 
-A study kit for explaining **QuantEdge** (AI-powered stock research and simulated trading platform) in fresher full-stack / Java interviews. Everything is based on the real code in this repo; guesses are marked `TODO: confirm`.
+A study kit for explaining **QuantEdge** (AI-powered stock research and simulated trading platform) in fresher full-stack / Java interviews. Everything is based on the real code in this repo; guesses are marked `TODO: confirm`. Repo counts were last refreshed on 2026-12-05 (20 tables, 27 migrations, 33 REST endpoints, 24 GraphQL queries) and now cover the multi-agent research desk, price alerts, the Neo4j graph and the ML risk forecaster.
 
 ## Files
 
@@ -11,7 +11,7 @@ A study kit for explaining **QuantEdge** (AI-powered stock research and simulate
 | 03  | [03-architecture.md](03-architecture.md)                           | Mermaid diagrams (architecture, request, auth, ER) + annotated folders |
 | 04  | [04-technical-explanation.md](04-technical-explanation.md)         | Module walkthrough with code, flows, concepts to revise                |
 | 05  | [05-non-technical-explanation.md](05-non-technical-explanation.md) | Plain-English version with analogies                                   |
-| 06  | [06-interview-question-bank.md](06-interview-question-bank.md)     | 60 Q&As with follow-ups and red flags                                  |
+| 06  | [06-interview-question-bank.md](06-interview-question-bank.md)     | 66 Q&As with follow-ups and red flags                                  |
 | 07  | [07-project-pitch.md](07-project-pitch.md)                         | 30-second, 2-minute and 5-minute pitches                               |
 | 08  | [08-revision-cheatsheet.md](08-revision-cheatsheet.md)             | One-page skim before the interview                                     |
 | 09  | [09-mock-interview-prompt.md](09-mock-interview-prompt.md)         | Paste-into-any-AI mock interview                                       |
