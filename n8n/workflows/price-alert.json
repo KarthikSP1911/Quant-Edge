@@ -85,7 +85,7 @@
         "fromEmail": "={{ $env.ALERT_NOTIFY_FROM_EMAIL }}",
         "toEmail": "={{ $env.ALERT_NOTIFY_TO_EMAIL }}",
         "subject": "=QuantEdge alert: {{ $json.symbol }} {{ $json.conditionType }} {{ $json.threshold }}",
-        "text": "=Alert {{ $json.alertId }} fired for {{ $json.symbol }}: price {{ $json.price }} crossed {{ $json.conditionType }} {{ $json.threshold }} at {{ $json.firedAt }}."
+        "text": "=Alert {{ $json.alertId }} fired for {{ $json.symbol }}: {{ $json.conditionType }} {{ $json.threshold }} met with value {{ $json.observedValue }} (price {{ $json.price }}) at {{ $json.firedAt }}."
       },
       "id": "notify-email",
       "name": "Send Email",
@@ -102,7 +102,7 @@
     {
       "parameters": {
         "chatId": "={{ $env.ALERT_NOTIFY_TELEGRAM_CHAT_ID }}",
-        "text": "=QuantEdge alert: {{ $json.symbol }} {{ $json.conditionType }} {{ $json.threshold }} (price {{ $json.price }})"
+        "text": "=QuantEdge alert: {{ $json.symbol }} {{ $json.conditionType }} {{ $json.threshold }} (value {{ $json.observedValue }}, price {{ $json.price }})"
       },
       "id": "notify-telegram",
       "name": "Send Telegram",
@@ -119,7 +119,7 @@
     {
       "parameters": {
         "channel": "={{ $env.ALERT_NOTIFY_SLACK_CHANNEL }}",
-        "text": "=QuantEdge alert: {{ $json.symbol }} {{ $json.conditionType }} {{ $json.threshold }} (price {{ $json.price }})"
+        "text": "=QuantEdge alert: {{ $json.symbol }} {{ $json.conditionType }} {{ $json.threshold }} (value {{ $json.observedValue }}, price {{ $json.price }})"
       },
       "id": "notify-slack",
       "name": "Send Slack",

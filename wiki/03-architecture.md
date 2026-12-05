@@ -243,7 +243,7 @@ erDiagram
       bytes content "purged after 7 days"
       string extracted_text }
     ALERTS { uuid id PK
-      string condition_type "PRICE_ABOVE PRICE_BELOW"
+      string condition_type "PRICE_* PCT_CHANGE_* RSI_CROSS_*"
       decimal threshold
       int cooldown_seconds
       timestamp last_fired_at }
