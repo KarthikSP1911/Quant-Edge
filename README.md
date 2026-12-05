@@ -42,6 +42,7 @@
   <a href="#price-alerts-optional">Price Alerts</a> &middot;
   <a href="#knowledge-graph-optional">Knowledge Graph</a> &middot;
   <a href="#ml-risk-forecaster-optional">ML Risk</a> &middot;
+  <a href="#strategy-backtester-optional">Backtester</a> &middot;
   <a href="#api-surface">API</a> &middot;
   <a href="#documentation">Docs</a> &middot;
   <a href="#getting-started">Quickstart</a> &middot;
@@ -110,6 +111,11 @@ Kafka carries order-matching events internally and is never touched by the front
   95% Value-at-Risk card, a risk-ranked watchlist, an SSE alert when a held stock turns
   high-risk, and a `/model` page with the walk-forward evaluation and live tracking. See
   [ML Risk Forecaster](#ml-risk-forecaster-optional).
+- **Strategy backtester _(optional, `ML_ENABLED`)_** — test an SMA-crossover, RSI mean-reversion,
+  Donchian-breakout or buy-and-hold rule on up to 10 years of a stock's daily prices, with
+  next-open fills, slippage and commission, and compare it with holding SPY: equity and drawdown
+  charts with trade markers, Sharpe/Sortino/drawdown/beta/alpha, and the last 50 runs saved. See
+  [Strategy Backtester](#strategy-backtester-optional).
 
 ## Tech Stack
 
@@ -437,10 +443,11 @@ classDiagram
 
 ### Entity-Relationship Diagram
 
-20 tables in all, created by 27 Flyway migrations (`V1`–`V27`). The 17 below cover identity/auth,
+21 tables in all, created by 28 Flyway migrations (`V1`–`V28`). The 17 below cover identity/auth,
 trading, AI surfaces, and payments; the optional price-alert tables (`alerts`,
-`notification_outbox`) are in [Price Alerts](#price-alerts-optional), and `risk_forecasts` is in
-[ML Risk Forecaster](#ml-risk-forecaster-optional).
+`notification_outbox`) are in [Price Alerts](#price-alerts-optional), `risk_forecasts` is in
+[ML Risk Forecaster](#ml-risk-forecaster-optional), and `backtest_runs` is in
+[Strategy Backtester](#strategy-backtester-optional).
 
 ```mermaid
 erDiagram
@@ -1192,15 +1199,53 @@ full design, metrics tables and retraining steps are in
 [docs/ml-risk-forecaster.md](docs/ml-risk-forecaster.md) and [ml/README.md](ml/README.md).
 Forecasts are model output for learning, not investment advice.
 
+## Strategy Backtester (optional)
+
+The `/backtest` page tests a rule-based strategy on one stock's daily history and compares it with
+buying and holding SPY over the same window. The simulation runs in the same stateless `ml/`
+FastAPI service as the risk forecaster, so it shares its flag: with `ML_ENABLED=false`,
+`POST /api/v1/backtests` returns 503 and the page says backtesting is not enabled.
+
+| Strategy       | Rule (long-only, all-in / all-out)                                                      |
+| -------------- | --------------------------------------------------------------------------------------- |
+| `SMA_CROSS`    | Long while the fast SMA is above the slow SMA                                           |
+| `RSI_BAND`     | Buy when Wilder RSI drops below the lower band, sell when it rises above the upper band |
+| `BREAKOUT`     | Donchian: buy above the prior N-day high, sell below the prior M-day low                |
+| `BUY_AND_HOLD` | Long from the first open: the baseline every strategy should beat                       |
+
+- **No look-ahead.** A signal from day t's close fills at day t+1's open, and a test changes every
+  later bar to prove earlier signals and equity don't move. Up to 400 warm-up bars before the
+  start date let indicators settle without trading.
+- **Realistic costs.** Slippage (default 5 bps) on every fill and an optional commission; SPY is
+  run with the same capital and costs.
+- **Metrics for both sides.** Total return, CAGR, volatility, Sharpe, Sortino, max drawdown and
+  its length, Calmar, trades, win rate, time in market, plus beta and alpha against SPY.
+- **Cache-first and audited.** Bars come from the same Redis daily-history entry as the price
+  charts and time machine, the ML service never fetches data, and each run is logged as
+  `BACKTEST_RUN` in the audit log.
+- **API split.** Running one is a REST write (`POST /api/v1/backtests`, which saves the run); the
+  history rail and reopening a run are GraphQL reads (`backtestRuns`, `backtestRun`).
+- **Strategy specs are tagged unions end to end**: a TypeScript discriminated union, a Java sealed
+  interface with Jackson subtypes, and a pydantic discriminated union, each validating the same
+  parameter bounds.
+
+| Table           | Key columns                                                                                                          |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `backtest_runs` | `user_id`, `symbol`, `strategy_type`, `strategy_json`, `params_json`, `result_json` (JSONB); newest 50 kept per user |
+
+Full design, metric definitions and limits (survivorship bias, daily bars, one stock at a time)
+are in [docs/strategy-backtester.md](docs/strategy-backtester.md). Backtests are simulations on
+historical data, not investment advice.
+
 ## API Surface
 
-| Style       | Used for | Examples                                                                                                                                                                                                                                              |
-| ----------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, upload attachments, transcribe voice, import a holdings screenshot, create/update/delete alerts, admin graph backfill, admin risk-forecast run |
-| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts, related companies, company news graph, risk forecasts, portfolio risk, model card              |
-| **SSE**     | push     | per-user stream `GET /api/orders/stream` (`order-fill`, `alert-fired`, `risk-alert` events), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                                                                                   |
+| Style       | Used for | Examples                                                                                                                                                                                                                                                              |
+| ----------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, upload attachments, transcribe voice, import a holdings screenshot, create/update/delete alerts, run a backtest, admin graph backfill, admin risk-forecast run |
+| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts, related companies, company news graph, risk forecasts, portfolio risk, model card, backtest runs               |
+| **SSE**     | push     | per-user stream `GET /api/orders/stream` (`order-fill`, `alert-fired`, `risk-alert` events), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                                                                                                   |
 
-In numbers: 33 REST endpoints across 17 controllers and 24 GraphQL queries (no mutations, since
+In numbers: 34 REST endpoints across 17 controllers and 26 GraphQL queries (no mutations, since
 every write is REST). Every endpoint, with its auth rule, is listed in
 [docs/api-contract.md](docs/api-contract.md).
 
@@ -1339,7 +1384,7 @@ deployment guide, along with the one Google redirect URI you must register.
 | **Backend**            | `cd backend && ./mvnw test`                        | Runs against the `test`-scoped H2 profile (`application.properties` in `src/test/resources`) — no live Postgres needed. Used by the pre-push Lefthook hook.                                                                                                                                                              |
 | **Backend (coverage)** | `./mvnw verify`                                    | Runs Jacoco; `verify` fails the build below the line-coverage floor configured in `backend/pom.xml` (currently 40%, target 80% per the Phase 6 plan). Full-schema integration coverage against real Postgres (and, for the knowledge graph, a real Neo4j via the Testcontainers `neo4j` module) runs via Testcontainers. |
 | **Frontend**           | `cd frontend && npm run lint && npm run typecheck` | ESLint (`frontend/eslint.config.mjs`) + Prettier (`frontend/.prettierrc.json`), then `tsc --noEmit`.                                                                                                                                                                                                                     |
-| **ML service**         | `cd ml && python -m pytest -q tests`               | API tests (key check, 503 without a secret, predict contract, model card) and feature tests (no lookahead, target definition). Needs `requirements-dev.txt`; see [ml/README.md](ml/README.md).                                                                                                                           |
+| **ML service**         | `cd ml && python -m pytest -q tests`               | API tests (key check, 503 without a secret, predict contract, model card), feature tests (no lookahead, target definition) and backtest tests (no look-ahead, costs, strategy signals, metrics). Needs `requirements-dev.txt`; see [ml/README.md](ml/README.md).                                                         |
 
 Git hooks (Lefthook, `lefthook.yml`) run Prettier/ESLint/Spotless on commit and the fast backend
 test suite plus frontend lint and typecheck on push; commit messages are checked against
@@ -1358,6 +1403,7 @@ see CLAUDE.md). See `.claude/skills/setup/SKILL.md` for first-time hook installa
 | [docs/n8n-setup.md](docs/n8n-setup.md)                         | Price-alert notification workflow                                                 |
 | [docs/integration-decisions.md](docs/integration-decisions.md) | Design decisions for n8n, Neo4j and the multimodal agents                         |
 | [docs/ml-risk-forecaster.md](docs/ml-risk-forecaster.md)       | ML risk forecaster design and evaluation                                          |
+| [docs/strategy-backtester.md](docs/strategy-backtester.md)     | Strategy backtester design, metrics and limits                                    |
 | [frontend/README.md](frontend/README.md)                       | Frontend routes, structure and scripts                                            |
 | [ml/README.md](ml/README.md)                                   | Retraining and running the ML service                                             |
 | [wiki/README.md](wiki/README.md)                               | Interview study kit                                                               |

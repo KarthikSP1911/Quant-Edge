@@ -20,7 +20,7 @@ Building from scratch. No existing codebase to migrate or reference.
 - **Workflow automation (optional):** n8n Community Edition, feature-flagged (`N8N_ENABLED`, default off) — delivers price-alert notifications only, see Database section below
 - **Knowledge graph (optional):** Neo4j Community Edition via the plain Bolt driver, feature-flagged (`NEO4J_ENABLED`, default off) — see Database section below
 - **Multimodal agents:** Groq vision (`GROQ_VISION_MODEL`, default `qwen/qwen3.8-27b`) and Whisper STT (`GROQ_STT_MODEL`) through the same Spring AI OpenAI client; Apache PDFBox for PDF text and page rendering; `MULTIMODAL_ENABLED` (default on) — see Database section below
-- **ML risk forecaster (Phase 7):** Python 3.11 FastAPI service in `ml/` serving a LightGBM 5-day volatility model, feature-flagged (`ML_ENABLED`, default off) — see Database section below
+- **ML risk forecaster (Phase 7):** Python 3.11 FastAPI service in `ml/` serving a LightGBM 5-day volatility model and the strategy backtest engine, feature-flagged (`ML_ENABLED`, default off) — see Database section below
 
 ## API Design Rules
 
@@ -37,9 +37,9 @@ Building from scratch. No existing codebase to migrate or reference.
 - Cache-first: ~90% of page loads must hit Redis/Postgres only. External APIs are called on cache miss only.
 - External API rate limits are hard constraints: Finnhub 60/min, Twelve Data 800/day, Alpha Vantage 25/day, Groq 30/min
 
-## Database — 20 tables
+## Database — 21 tables
 
-users, refresh_tokens, oauth_codes, companies, portfolios, orders, order_executions, watchlists, audit_logs, research_notes, alerts, notification_outbox, chat_history, pending_actions, wallet_transactions, agent_runs, agent_steps, attachments, agent_run_attachments, risk_forecasts
+users, refresh_tokens, oauth_codes, companies, portfolios, orders, order_executions, watchlists, audit_logs, research_notes, alerts, notification_outbox, chat_history, pending_actions, wallet_transactions, agent_runs, agent_steps, attachments, agent_run_attachments, risk_forecasts, backtest_runs
 
 All schema changes go through Flyway migrations. Never hand-edit a migration that has already been applied — write a new one.
 
@@ -54,6 +54,8 @@ The research agent is a **supervisor with specialist agents** (the "Multimodal R
 A Neo4j knowledge graph (Company/Sector/NewsArticle/ResearchNote nodes) is an optional projection derived from Postgres and Qdrant, feature-flagged (`NEO4J_ENABLED`, default off) and never the source of truth for anything — it can be dropped and rebuilt via an admin-only backfill endpoint. Every bean that touches it is individually conditional on the flag, so disabled means no Bolt connection is ever attempted. It lives outside the 7-phase build plan below — it was added on its own `feature/neo4j-knowledge-graph` branch, and commits use the `neo4j` commitlint scope. See README's "Knowledge Graph" section and `docs/integration-decisions.md` for the full design and the decisions behind it (driver choice, server image pin, why the RAG graph-expansion flag stays off).
 
 `risk_forecasts` backs the ML risk forecaster (Phase 7, branch `phase-7/ml-risk-forecaster`, commit scope `ml`). Every weekday after the US close, `RiskForecastJob` loads daily bars cache-first (one Twelve Data call per company + SPY), gets 5-day volatility forecasts from the stateless `ml/` FastAPI service (`X-ML-Key` shared secret), upserts one row per company/day/model version, pushes a `risk-alert` SSE event to holders when a stock's regime turns HIGH (SSE only — `notification_outbox` requires a user `alerts` row), and backfills `realized_vol` once the horizon has passed for live tracking. Every bean that calls the ML service is conditional on `ML_ENABLED` (default off); the GraphQL reads (`riskForecast`, `riskForecastHistory`, `riskRanking`, `portfolioRisk`, `modelCard`) resolve to null/empty when it's off. The model is trained offline in `ml/training/` with walk-forward validation against persistence, EWMA and HAR-RV baselines; `ml/artifacts/` (model, metrics, plots) is committed. See `docs/ml-risk-forecaster.md`.
+
+`backtest_runs` backs the strategy backtester (`/backtest` page, branch `feature/strategy-backtester`, commit scope `backtest`). `POST /api/v1/backtests` (REST, since it saves a row) validates the strategy and window (at most 10 years), loads the stock's and SPY's daily bars through `DailyBarsService` with up to 400 warm-up bars, and sends them to the `ml/` service's `POST /v1/backtest/run` (`ml/quantedge_ml/backtest.py`: long-only SMA_CROSS, RSI_BAND, BREAKOUT, BUY_AND_HOLD; the signal at day t's close fills at t+1's open, with slippage and commission). The result JSON is stored as returned and only the newest 50 runs per user are kept; history is read through GraphQL (`backtestRuns`, `backtestRun`). The strategy spec is a discriminated union on `type` in every layer (TypeScript union, Java sealed `StrategySpec`, pydantic), and the parameter bounds must stay identical in all three. It reuses `ML_ENABLED`/`ML_*` and adds no env vars; with ML off the POST returns 503. It lives outside the 7-phase build plan. See `docs/strategy-backtester.md`.
 
 ## Branding / Design Tokens
 

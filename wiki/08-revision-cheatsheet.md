@@ -7,7 +7,7 @@
 1. **QuantEdge** = simulated stock research + trading app (virtual $10,000, 20 US stocks, no real money).
 2. Market/limit/stop orders, **Kafka-backed matching engine**, live SSE fill alerts, portfolio/dashboard, wallet top-up (Razorpay **test mode**).
 3. **AI**: chat assistant + multi-agent research desk (supervisor + Chart Vision / Document Analyst / Market Data / Verifier; Spring AI + Groq + Qdrant RAG) that can only _propose_ trades – the user's click executes. **ML**: optional LightGBM 5-day volatility/risk forecaster in a Python FastAPI service.
-4. **Optional add-ons** (feature flags, off by default): n8n price-alert webhooks, Neo4j knowledge graph, ML risk forecaster.
+4. **Optional add-ons** (feature flags, off by default): n8n price-alert webhooks, Neo4j knowledge graph, ML risk forecaster and strategy backtester.
 
 ## Tech stack in one line
 
@@ -17,8 +17,8 @@ Next.js 16 / React 19 / TypeScript / Tailwind / React Query → Spring Boot 4 (J
 
 | Thing                                               | Number                                                                                                         |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| DB tables / migrations                              | 20 / 27 (V1–V27)                                                                                               |
-| REST endpoints / GraphQL queries / REST controllers | 33 (incl. 2 SSE) / 24 / 17                                                                                     |
+| DB tables / migrations                              | 21 / 28 (V1–V28)                                                                                               |
+| REST endpoints / GraphQL queries / REST controllers | 34 (incl. 2 SSE) / 26 / 17                                                                                     |
 | Seeded companies; starting balance                  | 20; $10,000                                                                                                    |
 | Tests                                               | 52 backend test files, ~238 `@Test` + 8 pytest; JaCoCo gate 40% (target 80%)                                   |
 | Commits; dates                                      | 302; 2026-08-07 → 2026-12-05                                                                                   |

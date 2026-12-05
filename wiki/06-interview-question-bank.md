@@ -25,7 +25,7 @@
 **Follow-ups:**
 
 - _Why simulated?_ "So I could focus on engineering problems like concurrency and safety without regulation or real money."
-- _How big is it?_ "20 tables, 27 migrations, 33 REST endpoints and 24 GraphQL queries, about 50 backend test files plus Python tests for the ML service."
+- _How big is it?_ "21 tables, 28 migrations, 34 REST endpoints and 26 GraphQL queries, about 50 backend test files plus Python tests for the ML service."
   **Red flag:** Listing every technology without saying what _you_ did or why.
 
 ### T2. Why this project and why this stack?
@@ -137,7 +137,7 @@
 ### Q13. Describe your database design.
 
 **Difficulty:** Medium
-**Answer:** "20 tables via Flyway. The core 15: `users`, `companies`, `portfolios` (unique user+company), `orders` + `order_executions`, `watchlists`, `audit_logs`, `chat_history`, `research_notes`, `agent_runs` + `agent_steps`, `pending_actions`, `wallet_transactions`, `refresh_tokens`, `oauth_codes`. Then the add-ons: `alerts` + `notification_outbox` for price alerts, `attachments` + `agent_run_attachments` for the multimodal agents, and `risk_forecasts` for the ML model. UUID primary keys, indexes on foreign keys and on audit filters, a unique `idempotency_key` on orders, and a partial unique index on pending actions."
+**Answer:** "21 tables via Flyway. The core 15: `users`, `companies`, `portfolios` (unique user+company), `orders` + `order_executions`, `watchlists`, `audit_logs`, `chat_history`, `research_notes`, `agent_runs` + `agent_steps`, `pending_actions`, `wallet_transactions`, `refresh_tokens`, `oauth_codes`. Then the add-ons: `alerts` + `notification_outbox` for price alerts, `attachments` + `agent_run_attachments` for the multimodal agents, `risk_forecasts` for the ML model, and `backtest_runs` for the strategy backtester. UUID primary keys, indexes on foreign keys and on audit filters, a unique `idempotency_key` on orders, and a partial unique index on pending actions."
 **Follow-ups:** _Why UUIDs?_ "Non-guessable, can be generated without DB round trip. Cost: bigger indexes."
 
 ### Q14. Why a modular monolith instead of microservices?

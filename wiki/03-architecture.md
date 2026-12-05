@@ -172,9 +172,9 @@ sequenceDiagram
     PC->>PS: confirm(user) -> OrderService.buy/placeOrder
 ```
 
-## 6. ER diagram (20 tables)
+## 6. ER diagram (21 tables)
 
-From the JPA entities in `backend/.../entity/` and migrations V1–V27.
+From the JPA entities in `backend/.../entity/` and migrations V1–V28.
 
 ```mermaid
 erDiagram
@@ -203,6 +203,7 @@ erDiagram
     COMPANIES ||--o{ ALERTS : watched_by
     ALERTS ||--o{ NOTIFICATION_OUTBOX : queues
     COMPANIES ||--o{ RISK_FORECASTS : forecast_for
+    USERS ||--o{ BACKTEST_RUNS : runs
     USERS {
       uuid id PK
       string email UK
@@ -258,12 +259,18 @@ erDiagram
       jsonb drivers
       string model_version
       double realized_vol "backfilled" }
+    BACKTEST_RUNS { uuid id PK
+      string symbol
+      string strategy_type
+      jsonb strategy_json
+      jsonb params_json
+      jsonb result_json }
 ```
 
 `oauth_codes` (one-time Google login codes) has no FK to users. `agent_steps` also gained an `agent_name` column (V26) recording which agent did each step.
 Unique constraints: `portfolios(user_id, company_id)`, `watchlists(user_id, company_id)`, `orders.idempotency_key`, `companies.symbol`, partial unique index `pending_actions(user_id) WHERE status='PENDING'`, `risk_forecasts(company_id, as_of, model_version)`.
 
-Tables by feature: core trading and auth (V1–V11), Phase 4 audit log (V12), AI (V13–V15, V19–V21), wallet (V17–V18), price alerts (V22–V23), multimodal (V24–V26), ML (V27).
+Tables by feature: core trading and auth (V1–V11), Phase 4 audit log (V12), AI (V13–V15, V19–V21), wallet (V17–V18), price alerts (V22–V23), multimodal (V24–V26), ML (V27), strategy backtester (V28).
 
 ## 7. Deployment shapes
 
@@ -316,7 +323,7 @@ Quant Edge/
 │       │   └── config/        Spring AI tools, guardrail props, health indicators
 │       └── resources/
 │           ├── application.properties
-│           ├── db/migration/  V1..V27 Flyway
+│           ├── db/migration/  V1..V28 Flyway
 │           ├── graphql/schema.graphqls
 │           └── rag/           gold_set.json, news_corpus.json, research_notes_corpus.json
 ├── backend/src/test/          unit + integration tests (H2 profile; Testcontainers ITs)
