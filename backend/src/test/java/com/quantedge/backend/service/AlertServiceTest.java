@@ -144,12 +144,8 @@ class AlertServiceTest {
     @Test
     void createAcceptsSignalThresholdsInRange() {
         when(companyRepository.findBySymbol("AAPL")).thenReturn(Optional.of(apple));
-        when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> {
-            Alert saved = inv.getArgument(0);
-            saved.setId(UUID.randomUUID());
-            saved.setCreatedAt(java.time.Instant.now());
-            return saved;
-        });
+        // Returns the built entity as-is, as merge() would copy it: createdAt must already be set.
+        when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> inv.getArgument(0));
 
         alertService.create(user, request(AlertConditionType.RSI_CROSS_BELOW, "30"));
         alertService.create(user, request(AlertConditionType.PCT_CHANGE_UP, "2.5"));
