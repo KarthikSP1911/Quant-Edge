@@ -1,4 +1,4 @@
-# 06 – Interview Question Bank (60 questions)
+# 06 – Interview Question Bank (66 questions)
 
 > Prev: [07-project-pitch.md](07-project-pitch.md) · Next: [08-revision-cheatsheet.md](08-revision-cheatsheet.md) · Practice with [09-mock-interview-prompt.md](09-mock-interview-prompt.md)
 
@@ -12,6 +12,7 @@
 - [C. System design & scaling](#c-system-design--scaling)
 - [D. Code-level questions](#d-code-level-questions)
 - [E. Behavioral (STAR)](#e-behavioral-star)
+- [F. Multi-agent research and ML (newer features)](#f-multi-agent-research-and-ml-newer-features)
 
 ---
 
@@ -20,11 +21,11 @@
 ### T1. Tell me about your project.
 
 **Difficulty:** Easy
-**Answer:** "QuantEdge is a simulated stock research and trading platform. Users get $10,000 of virtual money, research 20 US stocks, place market, limit and stop orders, and use an AI chat assistant and a research agent. Frontend is Next.js with TypeScript; backend is Spring Boot 4 on Java 21 with PostgreSQL, Redis, Kafka and Qdrant. I used REST for writes, GraphQL for reads and SSE for push. The parts I'm proudest of are the Kafka-based order matching with safe concurrency, and making the AI only able to _propose_ trades."
+**Answer:** "QuantEdge is a simulated stock research and trading platform. Users get $10,000 of virtual money, research 20 US stocks, place market, limit and stop orders, use an AI chat assistant and a multi-agent research desk, and see an ML risk forecast for each stock. Frontend is Next.js with TypeScript; backend is Spring Boot 4 on Java 21 with PostgreSQL, Redis, Kafka and Qdrant. I used REST for writes, GraphQL for reads and SSE for push. The parts I'm proudest of are the Kafka-based order matching with safe concurrency, and making the AI only able to _propose_ trades."
 **Follow-ups:**
 
 - _Why simulated?_ "So I could focus on engineering problems like concurrency and safety without regulation or real money."
-- _How big is it?_ "15 tables, 21 migrations, about 25 REST endpoints and 16 GraphQL queries, 35 test files."
+- _How big is it?_ "20 tables, 27 migrations, 33 REST endpoints and 24 GraphQL queries, about 50 backend test files plus Python tests for the ML service."
   **Red flag:** Listing every technology without saying what _you_ did or why.
 
 ### T2. Why this project and why this stack?
@@ -136,7 +137,7 @@
 ### Q13. Describe your database design.
 
 **Difficulty:** Medium
-**Answer:** "15 tables via Flyway. `users`, `companies`, `portfolios` (unique user+company), `orders` + `order_executions`, `watchlists`, `audit_logs`, `chat_history`, `research_notes`, `agent_runs` + `agent_steps`, `pending_actions`, `wallet_transactions`, `refresh_tokens`, `oauth_codes`. UUID primary keys, indexes on foreign keys and on audit filters, a unique `idempotency_key` on orders, and a partial unique index on pending actions."
+**Answer:** "20 tables via Flyway. The core 15: `users`, `companies`, `portfolios` (unique user+company), `orders` + `order_executions`, `watchlists`, `audit_logs`, `chat_history`, `research_notes`, `agent_runs` + `agent_steps`, `pending_actions`, `wallet_transactions`, `refresh_tokens`, `oauth_codes`. Then the add-ons: `alerts` + `notification_outbox` for price alerts, `attachments` + `agent_run_attachments` for the multimodal agents, and `risk_forecasts` for the ML model. UUID primary keys, indexes on foreign keys and on audit filters, a unique `idempotency_key` on orders, and a partial unique index on pending actions."
 **Follow-ups:** _Why UUIDs?_ "Non-guessable, can be generated without DB round trip. Cost: bigger indexes."
 
 ### Q14. Why a modular monolith instead of microservices?
@@ -165,7 +166,7 @@
 ### Q18. How did you test the project?
 
 **Difficulty:** Medium
-**Answer:** "35 test files, about 148 `@Test` methods: pure unit tests (`OrderTriggerEvaluatorTest`, `PnlCalculationServiceTest`), Mockito service tests, resolver tests, security tests, and Testcontainers-based integration tests (`AuthSecurityIT`, `OrderMatcherIntegrationIT`, `ResearchAgentOrchestratorIT`). `mvn test` uses an H2 profile for speed. Coverage gate is 40% right now; CI workflow exists but is commented out."
+**Answer:** "About 50 backend test files with roughly 240 `@Test` methods, plus pytest for the ML service: pure unit tests (`OrderTriggerEvaluatorTest`, `PnlCalculationServiceTest`), Mockito service tests, resolver tests, security tests, and Testcontainers-based integration tests (`AuthSecurityIT`, `OrderMatcherIntegrationIT`, `ResearchAgentOrchestratorIT`). `mvn test` uses an H2 profile for speed. On the ML side, a test changes every future bar and checks no feature changes, so there's no lookahead. Coverage gate is 40% right now; CI workflow exists but is commented out."
 **Follow-ups:** _Why only 40%?_ "Context tests couldn't boot at first; I lowered the gate temporarily (comment in `pom.xml`) and plan to raise it."
 **Red flag:** Overstating coverage.
 
@@ -402,3 +403,43 @@
 
 **Difficulty:** Easy
 **Answer:** "I've shipped a complete system and I think about failure modes – retries, idempotency, security – not just happy paths. I'm honest about gaps, like the balance race, and I know how I'd fix them. I learn fast and document decisions."
+
+---
+
+## F. Multi-agent research and ML (newer features)
+
+### Q61. Why did you turn the research agent into several agents?
+
+**Difficulty:** Medium
+**Answer:** "Because the inputs needed different things. A chart screenshot needs a vision model, a voice question needs Whisper, and the planner model reads text only. So a supervisor delegates to specialists: Chart Vision, a Document Analyst for PDFs, a Market Data agent with the data tools, and a Verifier. Separating them also gave me a security boundary and kept a 30-page filing out of the planner's context."
+**Follow-ups:** _Isn't that over-engineering?_ "Voice I deliberately kept as an input adapter, not an agent, because it doesn't decide anything. I only split where the model or the permissions really differ."
+**Red flag:** Calling it "multi-agent" without being able to say what each agent can and can't do.
+
+### Q62. How do you stop a malicious PDF from making the AI trade?
+
+**Difficulty:** Hard
+**Answer:** "The agents that read user files have no tools at all, so even if a PDF says 'buy 1000 TSLA' there's nothing they can call. Only the supervisor has `proposeTrade`, and that only stages a proposal the user must click Accept on. Document text is wrapped in `<untrusted_document>` tags, file types come from magic bytes, images are re-encoded, and a run can only reference the user's own attachment ids."
+**Follow-ups:** _Could the supervisor be tricked through a specialist's output?_ "In theory it could be persuaded to propose a trade, but the trade still needs the human click. The boundary is in Java wiring, not the prompt."
+
+### Q63. Vision models misread numbers. How do you deal with that?
+
+**Difficulty:** Medium
+**Answer:** "A separate Verifier agent checks each claim, like 'support at $180', against real OHLC data that code fetches: the last 90 daily candles, recent highs and lows, moving averages. Each claim comes back CONFIRMED, CONTRADICTED or UNVERIFIABLE. If something is contradicted, the report has to discuss it or validation fails."
+
+### Q64. What does your ML model predict, and why not just predict the price?
+
+**Difficulty:** Medium
+**Answer:** "It predicts each stock's volatility over the next 5 trading days and labels it LOW, NORMAL or HIGH against that stock's own past year. Predicting direction from price history is close to a coin flip, so any accuracy claim would be weak. Volatility clusters, so it's genuinely forecastable, and there are standard baselines like HAR-RV to compare against."
+**Follow-ups:** _Which model and why?_ "LightGBM on 15 tabular features. It trains in seconds on CPU, captures interactions a linear model misses, and has exact SHAP explanations built in."
+
+### Q65. How did you evaluate it, and how do you know it isn't leaking the future?
+
+**Difficulty:** Hard
+**Answer:** "Walk-forward: for each test year from 2010 to 2026 I trained only on earlier years, with a 5-day embargo, and scored that year. That's about 84,000 out-of-sample predictions. It beats HAR-RV, EWMA and persistence on RMSE and QLIKE, and wins against HAR-RV in 15 of 17 years. For leakage, a unit test changes every bar after day t and checks no feature on day t changes, and retraining on shuffled targets gives a negative R². The 3-class regime call is only modest, macro-F1 about 0.45, and I say that openly."
+**Red flag:** Quoting a single accuracy number with no baseline.
+
+### Q66. How does the ML service fit into the architecture?
+
+**Difficulty:** Medium
+**Answer:** "It's a small stateless FastAPI service, off by default behind `ML_ENABLED`. It never calls external APIs. After the US close, a Spring job loads price bars cache-first, sends them with a shared-secret header, stores one forecast row per stock per day, and pushes an SSE `risk-alert` to holders when a stock turns high-risk. Reads go through GraphQL like everything else. Training and serving share one feature file, so there's no train/serve skew."
+**Follow-ups:** _Why not run the model inside the JVM?_ "The ML tooling is in Python, and keeping it a separate service means the backend works the same with it switched off."

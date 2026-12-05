@@ -14,7 +14,7 @@
 ## 1. What is QuantEdge?
 
 **QuantEdge** = "AI-powered stock research, quantified" (tagline from [CLAUDE.md](../CLAUDE.md)).
-It is a **simulated** stock research and trading platform. Users get **virtual money** ($10,000 default balance – see `backend/src/main/resources/db/migration/V1__init_users_table.sql`), look up 20 seeded US stocks, place simulated trades, and ask an AI assistant / research agent for help. **No real money is ever traded or charged.**
+It is a **simulated** stock research and trading platform. Users get **virtual money** ($10,000 default balance – see `backend/src/main/resources/db/migration/V1__init_users_table.sql`), look up 20 seeded US stocks, place simulated trades, ask an AI assistant / multi-agent research desk for help, and see an ML risk forecast for each stock. **No real money is ever traded or charged.**
 
 ## 2. Problem it solves
 
@@ -24,7 +24,7 @@ It is a **simulated** stock research and trading platform. Users get **virtual m
 
 ## 3. Solution (in one paragraph)
 
-One app where you can **research a stock** (live quote, candlestick chart, indicators, fundamentals), **trade it** (market, limit, stop-loss, stop-limit orders filled by a Kafka-backed matching engine), **track your portfolio**, and **ask an AI** that can read your data and _propose_ (never execute) trades. A **research agent** plans its own steps, calls tools, and writes a Markdown report.
+One app where you can **research a stock** (live quote, candlestick chart, indicators, fundamentals), **trade it** (market, limit, stop-loss, stop-limit orders filled by a Kafka-backed matching engine), **track your portfolio**, and **ask an AI** that can read your data and _propose_ (never execute) trades. A **research agent** (a supervisor over specialist agents) plans its own steps, reads chart screenshots and filing PDFs, checks what it read against real price data, and writes a Markdown report. An optional **ML model** forecasts each stock's volatility for the next week and flags stocks turning high-risk.
 
 ## 4. Target users
 
@@ -36,23 +36,27 @@ One app where you can **research a stock** (live quote, candlestick chart, indic
 
 ## 5. Key features (all verified in code)
 
-| #   | Feature                                                                               | Where to look                                                            |
-| --- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 1   | Email/password + Google OAuth2 login, JWT access + rotating refresh token             | `backend/.../security/`, `service/AuthService.java`                      |
-| 2   | Company list/detail, quotes, candles, indicators, fundamentals                        | `resolver/CompanyResolver.java`, `service/StockDetailService.java`       |
-| 3   | Market orders (instant fill at cached quote)                                          | `service/OrderService.java`                                              |
-| 4   | Limit / stop-loss / stop-limit orders (async matching via Kafka)                      | `service/OrderMatcherService.java`, `OrderTriggerEvaluator.java`         |
-| 5   | Live fill notifications over SSE                                                      | `sse/OrderSseRegistry.java`, `kafka/consumer/TradeExecutedConsumer.java` |
-| 6   | Portfolio, dashboard, watchlist                                                       | `service/DashboardService.java`, `WatchlistService.java`                 |
-| 7   | Audit log via AOP (`@Auditable`) + activity timeline                                  | `aop/AuditAspect.java`                                                   |
-| 8   | Stock comparison + "Time Machine" (replay portfolio at a past date)                   | `StockComparisonService.java`, `TimeMachineService.java`                 |
-| 9   | PDF / CSV exports (portfolio, tax P&L, trade history)                                 | `service/export/`                                                        |
-| 10  | AI chat assistant with tools (Spring AI + Groq)                                       | `service/ChatService.java`, `config/ChatTools.java`                      |
-| 11  | Human-in-the-loop trade proposals (AI can only _stage_; user clicks Accept)           | `service/PendingOrderService.java`                                       |
-| 12  | Research agent: plan → act → observe → validate loop, live SSE trace                  | `service/agent/ResearchAgentOrchestrator.java`                           |
-| 13  | RAG knowledge base (local ONNX embeddings + Qdrant, BM25 + RRF + rerank eval harness) | `backend/.../rag/`                                                       |
-| 14  | Razorpay **Test Mode** wallet top-up (HMAC-verified + idempotent webhook)             | `service/WalletService.java`                                             |
-| 15  | Redis cache-first data layer (prices 15 min, news 1 h, profiles/indicators 24 h)      | `backend/.../cache/`                                                     |
+| #   | Feature                                                                                                                                   | Where to look                                                                               |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1   | Email/password + Google OAuth2 login, JWT access + rotating refresh token                                                                 | `backend/.../security/`, `service/AuthService.java`                                         |
+| 2   | Company list/detail, quotes, candles, indicators, fundamentals                                                                            | `resolver/CompanyResolver.java`, `service/StockDetailService.java`                          |
+| 3   | Market orders (instant fill at cached quote)                                                                                              | `service/OrderService.java`                                                                 |
+| 4   | Limit / stop-loss / stop-limit orders (async matching via Kafka)                                                                          | `service/OrderMatcherService.java`, `OrderTriggerEvaluator.java`                            |
+| 5   | Live fill notifications over SSE                                                                                                          | `sse/OrderSseRegistry.java`, `kafka/consumer/TradeExecutedConsumer.java`                    |
+| 6   | Portfolio, dashboard, watchlist                                                                                                           | `service/DashboardService.java`, `WatchlistService.java`                                    |
+| 7   | Audit log via AOP (`@Auditable`) + activity timeline                                                                                      | `aop/AuditAspect.java`                                                                      |
+| 8   | Stock comparison + "Time Machine" (replay portfolio at a past date)                                                                       | `StockComparisonService.java`, `TimeMachineService.java`                                    |
+| 9   | PDF / CSV exports (portfolio, tax P&L, trade history)                                                                                     | `service/export/`                                                                           |
+| 10  | AI chat assistant with tools (Spring AI + Groq)                                                                                           | `service/ChatService.java`, `config/ChatTools.java`                                         |
+| 11  | Human-in-the-loop trade proposals (AI can only _stage_; user clicks Accept)                                                               | `service/PendingOrderService.java`                                                          |
+| 12  | Research agent: plan → act → observe → validate loop, live SSE trace                                                                      | `service/agent/ResearchAgentOrchestrator.java`                                              |
+| 13  | RAG knowledge base (local ONNX embeddings + Qdrant, BM25 + RRF + rerank eval harness)                                                     | `backend/.../rag/`                                                                          |
+| 14  | Razorpay **Test Mode** wallet top-up (HMAC-verified + idempotent webhook)                                                                 | `service/WalletService.java`                                                                |
+| 15  | Redis cache-first data layer (prices 15 min, news 1 h, profiles/indicators 24 h)                                                          | `backend/.../cache/`                                                                        |
+| 16  | Multimodal research desk: Chart Vision, Document Analyst, Market Data and Verifier specialists; voice questions; broker screenshot import | `config/SupervisorDelegationTools.java`, `service/agent/specialist/`, `service/multimodal/` |
+| 17  | Price alerts (backend + API only) evaluated on every Kafka price tick, optional signed n8n webhook                                        | `service/AlertEvaluationService.java`, `service/NotificationDispatcher.java`                |
+| 18  | Optional Neo4j knowledge graph (related companies, company news graph)                                                                    | `backend/.../graph/`                                                                        |
+| 19  | Optional ML risk forecaster: LightGBM 5-day volatility, regime, portfolio VaR, `/model` page                                              | `ml/`, `backend/.../ml/RiskForecastJob.java`, `service/RiskQueryService.java`               |
 
 ## 6. My role
 
@@ -65,14 +69,15 @@ One app where you can **research a stock** (live quote, candlestick chart, indic
 
 ## 7. Current status
 
-| Item                                                                    | Status                                                                                                                                                  |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Build phases 1–5 (auth, CRUD, Kafka matching, standout features, GenAI) | Implemented                                                                                                                                             |
-| Phase 6 (testing + DevOps)                                              | Partly: 35 test files / ~148 `@Test` methods, Docker + nginx + Render done; JaCoCo gate is **40%** (target 80%), GitHub Actions CI is **commented out** |
-| Phase 7 (FastAPI / FinBERT ML)                                          | Not started (optional in the plan)                                                                                                                      |
-| Live link                                                               | `TODO: confirm` – none found in the repo                                                                                                                |
+| Item                                                                    | Status                                                                                                                                                                                         |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Build phases 1–5 (auth, CRUD, Kafka matching, standout features, GenAI) | Implemented                                                                                                                                                                                    |
+| Phase 6 (testing + DevOps)                                              | Partly: 52 backend test files / ~238 `@Test` methods (plus 8 Python tests in `ml/`), Docker + nginx + Render done; JaCoCo gate is **40%** (target 80%), GitHub Actions CI is **commented out** |
+| Phase 7 (ML)                                                            | Done, reshaped: a FastAPI + LightGBM **volatility/risk** forecaster instead of the planned FinBERT / price prediction (see [docs/ml-risk-forecaster.md](../docs/ml-risk-forecaster.md))        |
+| Add-ons outside the phases                                              | Razorpay wallet, n8n price alerts, Neo4j knowledge graph, multimodal multi-agent research desk                                                                                                 |
+| Live link                                                               | `TODO: confirm` – none found in the repo                                                                                                                                                       |
 
-Repo facts: 254 commits (2026-08-07 → 2026-10-04), 15 tables, 21 Flyway migrations, ~25 REST endpoints, 16 GraphQL queries, 10 REST controllers.
+Repo facts (as of 2026-12-05): 302 commits (2026-08-07 → 2026-12-05), 20 tables, 27 Flyway migrations, 33 REST endpoints (2 of them SSE streams), 24 GraphQL queries, 17 REST controllers.
 
 ## 8. Related files
 

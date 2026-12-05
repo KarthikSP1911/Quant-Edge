@@ -5,7 +5,7 @@
 <h1 align="center">Quant Edge</h1>
 
 <p align="center">
-  An AI-powered stock research and simulated trading platform. Research a symbol, place simulated trades against a Kafka-backed matching engine, and ask an AI assistant or research agent, all quantified.
+  An AI-powered stock research and simulated trading platform. Research a symbol, place simulated trades against a Kafka-backed matching engine, ask an AI assistant or a multi-agent research desk, and see a machine-learning risk forecast for every stock, all quantified.
 </p>
 
 <p align="center">
@@ -26,6 +26,9 @@
   <img src="https://img.shields.io/badge/Razorpay-0C2451?style=for-the-badge&logo=razorpay&logoColor=white" alt="Razorpay" />
   <img src="https://img.shields.io/badge/n8n-EA4B71?style=for-the-badge&logo=n8n&logoColor=white" alt="n8n" />
   <img src="https://img.shields.io/badge/Neo4j-008CC1?style=for-the-badge&logo=neo4j&logoColor=white" alt="Neo4j" />
+  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/LightGBM-02569B?style=for-the-badge&logoColor=white" alt="LightGBM" />
 </p>
 
 <p align="center">
@@ -38,7 +41,9 @@
   <a href="#ai--agentic-architecture">AI</a> &middot;
   <a href="#price-alerts-optional">Price Alerts</a> &middot;
   <a href="#knowledge-graph-optional">Knowledge Graph</a> &middot;
+  <a href="#ml-risk-forecaster-optional">ML Risk</a> &middot;
   <a href="#api-surface">API</a> &middot;
+  <a href="#documentation">Docs</a> &middot;
   <a href="#getting-started">Quickstart</a> &middot;
   <a href="#deployment">Deployment</a> &middot;
   <a href="#testing">Testing</a>
@@ -46,7 +51,7 @@
 
 <p align="center"><img src="docs/images/hld.svg" alt="Architecture: a user reaches an nginx gateway that routes to the Next.js frontend and a Spring Boot backend (market data, orders, AI assistant, wallet) backed by Redis, Kafka, PostgreSQL, Qdrant, Groq and Razorpay" width="900"></p>
 
-<p align="center"><sub>Market Data, Orders &amp; Portfolio, AI Assistant, Wallet and the Order Matcher are modules of one Spring Boot process, not separate services; all of them persist to the same PostgreSQL. nginx is the single-host proxy (Render uses Next.js rewrites instead), and JWT is verified inside the backend.</sub></p>
+<p align="center"><sub>Market Data, Orders &amp; Portfolio, AI Assistant, Wallet and the Order Matcher are modules of one Spring Boot process, not separate services; all of them persist to the same PostgreSQL. nginx is the single-host proxy (Render uses Next.js rewrites instead), and JWT is verified inside the backend. Not drawn: the optional add-ons (n8n, Neo4j, and the Python ML service), each off by default and covered in its own section below.</sub></p>
 
 ## Overview
 
@@ -54,10 +59,12 @@
 market data, a limit/stop order matching engine, and two purpose-built LLM surfaces — a
 tool-calling chat assistant and a multimodal multi-agent research desk (a supervisor agent with
 specialist agents for charts, filings, market data and verification) — to help a user research a
-symbol, place simulated trades, and track a virtual portfolio.
+symbol, place simulated trades, and track a virtual portfolio. An optional Python service adds a
+LightGBM model that forecasts each stock's volatility for the next 5 trading days, evaluated
+walk-forward against standard baselines.
 
-Reads go through GraphQL, writes go through REST, and fills/agent progress stream over SSE; Kafka
-carries order-matching events internally and is never touched by the frontend.
+Reads go through GraphQL, writes go through REST, and fills/alerts/agent progress stream over SSE;
+Kafka carries order-matching events internally and is never touched by the frontend.
 
 ## Key Features
 
@@ -90,12 +97,19 @@ carries order-matching events internally and is never touched by the frontend.
 - **Price alerts _(optional, `N8N_ENABLED`)_** — set a price-above/price-below alert on any
   symbol; evaluated in-process against every synced price tick (never polled), pushed live over
   the existing order SSE stream, and optionally delivered to email/Telegram/Slack via a
-  signed-webhook n8n workflow. See [Price Alerts](#price-alerts-optional).
+  signed-webhook n8n workflow. Backend and API only for now: no frontend page creates alerts or
+  shows `alert-fired` events yet. See [Price Alerts](#price-alerts-optional).
 - **Knowledge graph _(optional, `NEO4J_ENABLED`)_** — a Neo4j projection of
   companies/sectors/news/research notes, derived from and rebuildable from Postgres, powering
   `relatedCompanies`/`companyNewsGraph` GraphQL queries and an optional graph-expansion step in the
   research agent's RAG search. Off by default; nothing else depends on it being up. See
   [Knowledge Graph](#knowledge-graph-optional).
+- **ML risk forecaster _(optional, `ML_ENABLED`)_** — a LightGBM model, served by a stateless
+  FastAPI service, forecasts every stock's 5-day volatility after each US close. It drives risk
+  badges with LOW / NORMAL / HIGH regime probabilities and their top drivers, a portfolio 1-day
+  95% Value-at-Risk card, a risk-ranked watchlist, an SSE alert when a held stock turns
+  high-risk, and a `/model` page with the walk-forward evaluation and live tracking. See
+  [ML Risk Forecaster](#ml-risk-forecaster-optional).
 
 ## Tech Stack
 
@@ -106,17 +120,19 @@ carries order-matching events internally and is never touched by the frontend.
     <th width="30%">Layer</th>
     <th width="70%">Technology</th>
   </tr>
-  <tr><td><b>Frontend Framework</b></td><td>Next.js (App Router / Turbopack)</td></tr>
+  <tr><td><b>Frontend Framework</b></td><td>Next.js 16 (App Router / Turbopack), React 19</td></tr>
   <tr><td><b>Frontend Language</b></td><td>TypeScript</td></tr>
-  <tr><td><b>CSS</b></td><td>Tailwind CSS, shadcn/ui</td></tr>
+  <tr><td><b>CSS</b></td><td>Tailwind CSS 4 (hand-built components)</td></tr>
   <tr><td><b>Charts</b></td><td>TradingView Lightweight Charts</td></tr>
   <tr><td><b>State Management</b></td><td>React Query (TanStack)</td></tr>
   <tr><td><b>Animations</b></td><td>Framer Motion</td></tr>
-  <tr><td><b>Backend Framework</b></td><td>Spring Boot</td></tr>
+  <tr><td><b>Backend Framework</b></td><td>Spring Boot 4</td></tr>
   <tr><td><b>Backend Language</b></td><td>Java 21</td></tr>
   <tr><td><b>API Layer</b></td><td>GraphQL (reads) + Spring MVC / REST (writes) + SSE (push)</td></tr>
-  <tr><td><b>AI Framework</b></td><td>Spring AI</td></tr>
-  <tr><td><b>LLM Provider</b></td><td>Groq (via Spring AI's OpenAI-compatible client)</td></tr>
+  <tr><td><b>AI Framework</b></td><td>Spring AI 2.0</td></tr>
+  <tr><td><b>LLM Provider</b></td><td>Groq (via Spring AI's OpenAI-compatible client): <code>gpt-oss-120b</code> for text, a vision model for images, Whisper for speech</td></tr>
+  <tr><td><b>Documents</b></td><td>Apache PDFBox (PDF text extraction and page rendering)</td></tr>
+  <tr><td><b>ML Service</b></td><td>Python 3.11, FastAPI, LightGBM (TreeSHAP explanations) — optional, <code>ML_ENABLED</code></td></tr>
   <tr><td><b>Vector Store</b></td><td>Qdrant</td></tr>
   <tr><td><b>Knowledge Graph</b></td><td>Neo4j (Community Edition, plain Bolt driver) — optional, <code>NEO4J_ENABLED</code></td></tr>
   <tr><td><b>Embeddings</b></td><td>Local ONNX (all-MiniLM-L6-v2) — Groq has no embeddings endpoint</td></tr>
@@ -145,12 +161,14 @@ flowchart TB
     DB["PostgreSQL<br/>(Data JPA / Flyway)"]
     Qdrant["Qdrant<br/>(Vector Store)"]
     LLM["Groq<br/>(Spring AI)"]
+    ML["ML Service<br/>(FastAPI + LightGBM, optional)"]
 
     UI <--> API
     API <--> Kafka
     API <--> DB
     API <--> Qdrant
     API <--> LLM
+    API -.-> ML
 
     style UI fill:#D9EEF7,stroke:#000,stroke-width:2px,color:#000
     style API fill:#DCEBC3,stroke:#000,stroke-width:2px,color:#000
@@ -158,6 +176,7 @@ flowchart TB
     style DB fill:#316192,stroke:#000,stroke-width:2px,color:#FFF
     style Qdrant fill:#F8E7A6,stroke:#000,stroke-width:2px,color:#000
     style LLM fill:#DDB7ED,stroke:#000,stroke-width:2px,color:#000
+    style ML fill:#E2E8F0,stroke:#000,stroke-width:2px,stroke-dasharray: 5 5,color:#000
 ```
 
 ### Layered Design
@@ -185,6 +204,7 @@ flowchart TB
         EXP["PDF / CSV Exporter"]
         WAL["Wallet Service"]
         SCHED["PriceSyncScheduler"]
+        RISK["RiskForecastJob<br/>(optional, ML_ENABLED)"]
         KFP["Kafka Producer"]
         KFC["Kafka Consumer"]
 
@@ -199,6 +219,7 @@ flowchart TB
         KFC --> ORD
         ORD --> SSE
         AI --> SSE
+        RISK --> SSE
     end
 
     subgraph D["Data Layer"]
@@ -212,6 +233,7 @@ flowchart TB
         MKT["Finnhub / Twelve Data / Alpha Vantage"]
         GROQ["Groq LLM"]
         RZP["Razorpay"]
+        MLS["ML Service (FastAPI)"]
     end
 
     U -->|"HTTPS"| F
@@ -229,6 +251,9 @@ flowchart TB
     WAL --> RZP
     SCHED --> MKT
     SCHED --> RD
+    RISK --> RD
+    RISK --> PG
+    RISK --> MLS
     KFP --> KT
     KT --> KFC
 ```
@@ -359,8 +384,9 @@ classDiagram
     }
 
     class ChatTools {
-        +stageTrade(...) proposalId
-        +getPortfolio(...) ...
+        +placeOrder(request) stages a proposal
+        +getDashboard() ...
+        +analyzeAttachment(...) ...
     }
 
     class PendingOrderService {
@@ -411,8 +437,10 @@ classDiagram
 
 ### Entity-Relationship Diagram
 
-19 tables in all. The 17 below cover identity/auth, trading, AI surfaces, and payments; the
-optional price-alert tables (`alerts`, `notification_outbox`) are in [Price Alerts](#price-alerts-optional).
+20 tables in all, created by 27 Flyway migrations (`V1`–`V27`). The 17 below cover identity/auth,
+trading, AI surfaces, and payments; the optional price-alert tables (`alerts`,
+`notification_outbox`) are in [Price Alerts](#price-alerts-optional), and `risk_forecasts` is in
+[ML Risk Forecaster](#ml-risk-forecaster-optional).
 
 ```mermaid
 erDiagram
@@ -657,7 +685,7 @@ sequenceDiagram
     participant Svc as ChatService
     participant Tools as ChatTools
     participant Groq as Groq LLM
-    participant Pending as PendingOrderService (in-memory)
+    participant Pending as PendingOrderService (pending_actions)
     participant Confirm as PendingOrderController
     participant OrderSvc as OrderService
 
@@ -665,9 +693,9 @@ sequenceDiagram
     UI->>API: POST /api/v1/chat
     API->>Svc: handle(user, message)
     Svc->>Groq: chat completion + tool schema
-    Groq-->>Svc: tool_call: stageTrade(AAPL, 10, BUY)
-    Svc->>Tools: stageTrade(...)
-    Tools->>Pending: store proposal (per-user)
+    Groq-->>Svc: tool_call: placeOrder(AAPL, 10, BUY)
+    Svc->>Tools: placeOrder(...) stages only
+    Tools->>Pending: store proposal (one PENDING row per user)
     Tools-->>Svc: proposal id
     Svc->>Groq: tool result -> final assistant reply
     Groq-->>Svc: "Here's a proposal to review"
@@ -822,10 +850,12 @@ flowchart TB
     Forced --> Save
 ```
 
-Each iteration is one of five explicit phases (`AgentStepPhase`: `PLAN`, `TOOL_CALL`,
-`OBSERVATION`, `REPLAN`, `FINAL`), persisted as an `AgentStep` row and streamed live over the
-existing SSE trace mechanism (`SseTraceService`, unchanged) as `planning` / `plan` / `tool_call` /
-`observation` / `replan` / `final` / `saving_report` / `complete` / `error` events. The frontend's
+Each iteration is one of seven explicit phases (`AgentStepPhase`: `PLAN`, `TOOL_CALL`,
+`OBSERVATION`, `REPLAN`, `VALIDATE`, `AWAITING_APPROVAL`, `FINAL`), persisted as an `AgentStep`
+row and streamed live over the SSE trace (`SseTraceService`) as `planning` / `plan` / `tool_call` /
+`observation` / `replan` / `validate` / `awaiting_approval` / `final` / `saving_report` /
+`complete` / `error` events. The agent team adds `handoff`, `specialist_start`,
+`specialist_result` and `verification` events. The frontend's
 `ResearchAgentBody` renders each phase distinctly instead of a flat step list.
 
 ### State and memory
@@ -884,7 +914,7 @@ tool-free call asking it to synthesize a report from whatever was gathered, and 
 ### Deterministic trade authorization
 
 Trade execution is never gated by the LLM alone. `ChatTools#placeOrder` can only **stage** a
-proposal (`PendingOrderService`, in-memory, per-user); there is no tool the model can call to
+proposal (`PendingOrderService`, one per user, persisted in `pending_actions` so it survives a restart); there is no tool the model can call to
 execute or discard it. The only way a staged trade is executed or discarded is a real
 authenticated HTTP request to `POST /api/v1/chat/pending-order/confirm` or `.../cancel`
 (`PendingOrderController`), triggered exclusively by the user clicking Accept/Reject on the
@@ -981,8 +1011,8 @@ and import endpoints off; they then answer 503 and text-only research keeps work
 
 ## Price Alerts (optional)
 
-Set a price-above/price-below alert on any symbol; evaluated entirely in-process, never polled by
-anything external. Off by default (`N8N_ENABLED=false`) — alerts still fire, record, and push a
+Set a price-above/price-below alert on any symbol through `POST /api/alerts` (there is no frontend
+page for alerts yet); evaluated entirely in-process, never polled by anything external. Off by default (`N8N_ENABLED=false`) — alerts still fire, record, and push a
 live SSE update with the flag off; only the outbound webhook notification is affected.
 
 ```mermaid
@@ -1073,13 +1103,88 @@ graph LR
 Run it locally with `docker compose --profile local up` (starts a `neo4j` container bound to
 `127.0.0.1:7474`/`7687`) and set `NEO4J_ENABLED=true`.
 
+## ML Risk Forecaster (optional)
+
+A LightGBM model forecasts each tracked stock's realized volatility over the next 5 trading days
+and labels it LOW / NORMAL / HIGH against the stock's own trailing year. It runs on its own after
+every US close; nobody prompts it, and no LLM is involved. Off by default (`ML_ENABLED=false`):
+with the flag off no request reaches the ML service, the GraphQL risk queries resolve to
+null/empty, and the risk UI hides itself.
+
+Why volatility and not price direction: next-week direction is close to a coin flip from price
+history, but volatility clusters, so it can be forecast and checked against strong standard
+baselines.
+
+```mermaid
+sequenceDiagram
+    participant Sched as RiskForecastScheduler<br/>(22:30 UTC Mon-Fri)
+    participant Job as RiskForecastJob
+    participant Cache as Redis (ChartCache)
+    participant TD as Twelve Data
+    participant ML as ML service (FastAPI)
+    participant DB as PostgreSQL (risk_forecasts)
+    participant SSE as per-user SSE stream
+
+    Sched->>Job: run()
+    loop each company + SPY
+        Job->>Cache: daily bars?
+        alt miss
+            Job->>TD: time_series (paced, 21 calls max)
+        end
+    end
+    Job->>ML: POST /v1/volatility/predict (bars, X-ML-Key)
+    ML-->>Job: forecast, regime probabilities, cut-offs, top drivers
+    Job->>DB: upsert one row per company/day/model version
+    Job->>SSE: "risk-alert" to every holder whose stock just turned HIGH
+    Job->>DB: backfill realized_vol on rows whose 5 days have passed
+    Job->>Cache: 66-day correlation snapshot (portfolio VaR)
+```
+
+- **Stateless service, backend owns the data.** `ml/` never calls an external API. The backend
+  fetches bars cache-first, sends them, and stores the forecasts. The service checks an
+  `X-ML-Key` shared secret and returns 503 when none is configured.
+- **No train/serve skew.** Training and serving both compute features with
+  `ml/quantedge_ml/features.py`. A test changes every later bar and checks that no feature on day
+  t moves, so the features can't leak the future.
+- **Honest evaluation.** Walk-forward over 17 test years (2010–2026, 84,187 out-of-sample
+  predictions) with a 5-day embargo. The model beats HAR-RV, EWMA and persistence on RMSE and
+  QLIKE (RMSE 0.490 vs 0.514 for HAR-RV, R² 0.447 vs 0.390). The 3-class regime call is modest
+  (macro-F1 0.447, chance ≈ 0.333), and the docs say so. A shuffled-target retrain scores R²
+  −0.084, so the model is not learning leakage.
+- **Explanations.** LightGBM's built-in TreeSHAP gives exact per-forecast feature contributions;
+  the UI shows the top 3 drivers.
+- **Portfolio risk.** Forecast volatilities are combined through a 66-day correlation matrix into
+  a 1-day 95% VaR. With no correlation snapshot, the card falls back to perfect correlation (the
+  conservative case) and says so.
+- **Where it shows up.** A risk badge and forecast card on every stock page, a portfolio risk card
+  on the dashboard, a "Rank by AI forecast risk" toggle on the watchlist, a `risk-alert` toast,
+  and the `/model` page (evaluation, plots and live tracking).
+- **Reads, push and the one write** follow the API rules. Reads are GraphQL (`riskForecast`,
+  `riskForecastHistory`, `riskRanking`, `portfolioRisk`, `modelCard`), the push is SSE
+  (`risk-alert`), and the write is REST (`POST /api/admin/ml/risk-forecasts/run`, admin only,
+  `202` when started, `409` if a run is already going, `503` with the flag off).
+
+| Table            | Key columns                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `risk_forecasts` | `company_id`, `as_of`, `model_version` (unique together), `predicted_vol`, `regime`, `previous_regime`, `prob_low/normal/high`, `drivers` (JSONB), `realized_vol` (backfilled) |
+
+Run it locally with `docker compose --profile ml up -d ml` and start the backend with
+`ML_ENABLED=true`, `ML_SERVICE_URL=http://localhost:8001` and the same `ML_SHARED_SECRET`. The
+full design, metrics tables and retraining steps are in
+[docs/ml-risk-forecaster.md](docs/ml-risk-forecaster.md) and [ml/README.md](ml/README.md).
+Forecasts are model output for learning, not investment advice.
+
 ## API Surface
 
-| Style       | Used for | Examples                                                                                                                                                                                                                     |
-| ----------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, upload attachments, transcribe voice, import a holdings screenshot, create/update/delete alerts, admin graph backfill |
-| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts, related companies, company news graph                                 |
-| **SSE**     | push     | order fill notifications (`OrderStreamController`), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                                                                                                   |
+| Style       | Used for | Examples                                                                                                                                                                                                                                              |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, upload attachments, transcribe voice, import a holdings screenshot, create/update/delete alerts, admin graph backfill, admin risk-forecast run |
+| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts, related companies, company news graph, risk forecasts, portfolio risk, model card              |
+| **SSE**     | push     | per-user stream `GET /api/orders/stream` (`order-fill`, `alert-fired`, `risk-alert` events), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                                                                                   |
+
+In numbers: 33 REST endpoints across 17 controllers and 24 GraphQL queries (no mutations, since
+every write is REST). Every endpoint, with its auth rule, is listed in
+[docs/api-contract.md](docs/api-contract.md).
 
 Kafka is internal only — it carries order-matching events between the backend's own producer and
 consumer and is never exposed to the frontend.
@@ -1090,15 +1195,18 @@ consumer and is never exposed to the frontend.
 
 - **Java 21**
 - **Node.js 20+**
-- **Docker & Docker Compose** (for local Postgres, Redis, Zookeeper, and Kafka)
+- **Docker & Docker Compose** (for local Postgres, Redis, ZooKeeper, and Kafka)
+- **Python 3.11** — only to retrain the ML model or run its tests outside Docker
 
 ### 1. Start Infrastructure Services
 
 ```bash
-docker-compose --profile local up -d
+docker compose --profile local up -d
 ```
 
-Spins up PostgreSQL, Redis (via a Serverless-Redis-HTTP sidecar), Zookeeper, and Kafka.
+Spins up PostgreSQL, Redis (via a Serverless-Redis-HTTP sidecar), ZooKeeper, and Kafka, plus the
+optional add-ons (n8n, Neo4j and the ML service), which sit idle until their flags are turned on.
+`docker compose --profile ml up -d ml` starts just the ML service.
 
 ### 2. Configure Environment
 
@@ -1117,6 +1225,8 @@ Create a `.env` file in the repo root (use `.env.example` as a template):
 | Wallet top-up (Razorpay)   | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (optional, see below)                                                    |
 | Price alerts (optional)    | `N8N_ENABLED` (default `false`), `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`                                                                     |
 | Knowledge graph (optional) | `NEO4J_ENABLED` (default `false`), `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`                                                           |
+| ML risk (optional)         | `ML_ENABLED` (default `false`), `ML_SERVICE_URL`, `ML_SHARED_SECRET`, `ML_TIMEOUT_MS`, `ML_RISK_CRON`                                        |
+| Hosting / cookies          | `FRONTEND_URL`, `COOKIE_SECURE`, `COOKIE_SAMESITE`, `PORT`, `DB_POOL_SIZE`, `JAVA_OPTS`                                                      |
 
 Leave `DATABASE_*`, `UPSTASH_REDIS_*`, and `KAFKA_*` unset to use `docker-compose`'s `local`
 profile defaults instead of hosted services. `RAZORPAY_WEBHOOK_SECRET` requires a public HTTPS URL
@@ -1125,17 +1235,23 @@ verify-payment flow (see [wallet top-up flow](#4-wallet-top-up-razorpay-checkout
 works standalone. Leave `N8N_ENABLED` unset/`false` to run without alert notifications — alerts
 still fire and push SSE updates either way; see [Price Alerts](#price-alerts-optional). Leave
 `NEO4J_ENABLED` unset/`false` to run without the knowledge graph entirely — see
-[Knowledge Graph](#knowledge-graph-optional).
+[Knowledge Graph](#knowledge-graph-optional). Leave `ML_ENABLED` unset/`false` to run without risk
+forecasts — see [ML Risk Forecaster](#ml-risk-forecaster-optional).
 
 ### 3. Repo Layout
 
 ```
-/backend    → Spring Boot 3.x (Java 21), Maven — REST + GraphQL API, Kafka producer/consumer,
-              Flyway migrations, Spring AI (Groq) chat + research agent
-/frontend   → Next.js (App Router, TypeScript, Tailwind, shadcn/ui)
-docker-compose.yml at root — Postgres, Redis (+ Upstash-REST shim), Zookeeper, Kafka, nginx
+/backend    → Spring Boot 4 (Java 21), Maven — REST + GraphQL API, Kafka producer/consumer,
+              Flyway migrations, Spring AI (Groq) chat + multi-agent research desk
+/frontend   → Next.js 16 (App Router, TypeScript, Tailwind) — see frontend/README.md
+/ml         → Python 3.11 FastAPI + LightGBM risk forecaster, training code and committed artifacts
+/n8n        → importable price-alert workflow (see docs/n8n-setup.md)
 /nginx      → single-origin reverse proxy config (see docs/nginx.md)
-render.yaml at root — Render Blueprint for the backend and frontend services
+/docs       → design and operations docs (index: docs/README.md)
+/wiki       → interview study kit about the project
+docker-compose.yml at root — Postgres, Redis (+ Upstash-REST shim), ZooKeeper, Kafka, n8n, Neo4j,
+                             ML service, backend, frontend, nginx
+render.yaml at root — Render Blueprint for the backend, frontend and ML services
 ```
 
 ### 4. Run the Application
@@ -1178,7 +1294,10 @@ See [docs/docker.md](docs/docker.md) and [docs/nginx.md](docs/nginx.md).
 ## Deployment
 
 QuantEdge runs as two stateless containers (Spring Boot backend, Next.js frontend) plus external
-managed services: Neon (Postgres), Upstash (Redis), Aiven (Kafka), Groq, and Qdrant. Price-alert
+managed services: Neon (Postgres), Upstash (Redis), Aiven (Kafka), Groq, and Qdrant. The optional
+ML service is a third stateless container (`quantedge-ml` in `render.yaml`, free plan, since the
+backend calls it only once per weekday); `render.yaml` generates its `ML_SHARED_SECRET` and hands
+it to the backend. Price-alert
 notifications (`N8N_ENABLED`) point at n8n Cloud or a self-hosted n8n instance, and the optional
 knowledge graph (`NEO4J_ENABLED`) points at an external Neo4j instance (AuraDB Free for a managed
 option) — neither is a service in `render.yaml`, since Render's web services use ephemeral disks
@@ -1197,13 +1316,33 @@ deployment guide, along with the one Google redirect URI you must register.
 
 ## Testing
 
-| Layer                  | Command                       | Notes                                                                                                                                                                                                                                                                                                                    |
-| ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Backend**            | `cd backend && ./mvnw test`   | Runs against the `test`-scoped H2 profile (`application.properties` in `src/test/resources`) — no live Postgres needed. Used by the pre-push Lefthook hook.                                                                                                                                                              |
-| **Backend (coverage)** | `./mvnw verify`               | Runs Jacoco; `verify` fails the build below the line-coverage floor configured in `backend/pom.xml` (currently 40%, target 80% per the Phase 6 plan). Full-schema integration coverage against real Postgres (and, for the knowledge graph, a real Neo4j via the Testcontainers `neo4j` module) runs via Testcontainers. |
-| **Frontend**           | `cd frontend && npm run lint` | ESLint (`frontend/eslint.config.mjs`) + Prettier (`frontend/.prettierrc.json`).                                                                                                                                                                                                                                          |
+| Layer                  | Command                                            | Notes                                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Backend**            | `cd backend && ./mvnw test`                        | Runs against the `test`-scoped H2 profile (`application.properties` in `src/test/resources`) — no live Postgres needed. Used by the pre-push Lefthook hook.                                                                                                                                                              |
+| **Backend (coverage)** | `./mvnw verify`                                    | Runs Jacoco; `verify` fails the build below the line-coverage floor configured in `backend/pom.xml` (currently 40%, target 80% per the Phase 6 plan). Full-schema integration coverage against real Postgres (and, for the knowledge graph, a real Neo4j via the Testcontainers `neo4j` module) runs via Testcontainers. |
+| **Frontend**           | `cd frontend && npm run lint && npm run typecheck` | ESLint (`frontend/eslint.config.mjs`) + Prettier (`frontend/.prettierrc.json`), then `tsc --noEmit`.                                                                                                                                                                                                                     |
+| **ML service**         | `cd ml && python -m pytest -q tests`               | API tests (key check, 503 without a secret, predict contract, model card) and feature tests (no lookahead, target definition). Needs `requirements-dev.txt`; see [ml/README.md](ml/README.md).                                                                                                                           |
 
-Git hooks (Lefthook, `lefthook.yml`) run linting and the fast backend test suite automatically on
-commit/push; commit messages are checked against `commitlint.config.js`
-(`@commitlint/config-conventional` plus a project-specific `tooling` scope). See
-`.claude/skills/setup/SKILL.md` for first-time hook installation.
+Git hooks (Lefthook, `lefthook.yml`) run Prettier/ESLint/Spotless on commit and the fast backend
+test suite plus frontend lint and typecheck on push; commit messages are checked against
+`commitlint.config.js` (`@commitlint/config-conventional` with a required scope from a fixed list,
+see CLAUDE.md). See `.claude/skills/setup/SKILL.md` for first-time hook installation.
+
+## Documentation
+
+| Doc                                                            | What's in it                                                                      |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [docs/README.md](docs/README.md)                               | Index of every doc in the repo                                                    |
+| [docs/api-contract.md](docs/api-contract.md)                   | Every REST endpoint, GraphQL query and SSE event, plus detailed feature contracts |
+| [docs/deploy.md](docs/deploy.md)                               | Render and other split-host deploys                                               |
+| [docs/docker.md](docs/docker.md)                               | Local Docker Compose stack and profiles                                           |
+| [docs/nginx.md](docs/nginx.md)                                 | Single-origin reverse proxy                                                       |
+| [docs/n8n-setup.md](docs/n8n-setup.md)                         | Price-alert notification workflow                                                 |
+| [docs/integration-decisions.md](docs/integration-decisions.md) | Design decisions for n8n, Neo4j and the multimodal agents                         |
+| [docs/ml-risk-forecaster.md](docs/ml-risk-forecaster.md)       | ML risk forecaster design and evaluation                                          |
+| [frontend/README.md](frontend/README.md)                       | Frontend routes, structure and scripts                                            |
+| [ml/README.md](ml/README.md)                                   | Retraining and running the ML service                                             |
+| [wiki/README.md](wiki/README.md)                               | Interview study kit                                                               |
+
+QuantEdge is a simulated trading platform for learning. No real money or real orders are involved,
+and nothing in it is investment advice.

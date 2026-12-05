@@ -8,7 +8,7 @@ Tips: speak slowly, one idea per sentence, pause after the hook. Don't memorise 
 
 ## A. 30-second pitch (HR / elevator)
 
-> "Hi, I'm Karthik. I built **QuantEdge**, a stock-research and practice-trading app. You get virtual money, you can research real companies, place buy and sell orders, and ask an AI assistant for help – but no real money is ever involved. I built the whole thing myself: a Next.js frontend, a Spring Boot backend with PostgreSQL, Kafka for order matching, and an AI layer that can suggest trades but never place them without the user's click. It taught me how real systems handle security, concurrency and reliability, and I'm looking for a role where I can keep building like this."
+> "Hi, I'm Karthik. I built **QuantEdge**, a stock-research and practice-trading app. You get virtual money, you can research real companies, place buy and sell orders, and ask an AI assistant for help – but no real money is ever involved. I built the whole thing myself: a Next.js frontend, a Spring Boot backend with PostgreSQL, Kafka for order matching, an AI layer that can suggest trades but never place them without the user's click, and a machine-learning model that forecasts each stock's risk. It taught me how real systems handle security, concurrency and reliability, and I'm looking for a role where I can keep building like this."
 
 **Likely follow-ups**
 
@@ -19,13 +19,15 @@ Tips: speak slowly, one idea per sentence, pause after the hook. Don't memorise 
 
 ## B. 2-minute pitch (technical round intro)
 
-> "QuantEdge is a full-stack simulated trading platform with two AI features. The frontend is **Next.js with TypeScript**; the backend is **Spring Boot on Java 21** with **PostgreSQL** and **Flyway** migrations – 15 tables.
+> "QuantEdge is a full-stack simulated trading platform with two AI features and an ML model. The frontend is **Next.js with TypeScript**; the backend is **Spring Boot 4 on Java 21** with **PostgreSQL** and **Flyway** migrations – 20 tables.
 >
 > I split the API on purpose: **REST for writes, GraphQL for reads, and Server-Sent Events for push**. Market data comes from Finnhub and others, behind a **Redis cache-first layer**, so most page loads never hit an external API.
 >
 > The most interesting part is the **order engine**. Market orders fill instantly. Limit and stop orders are booked in the database; a scheduler publishes price events to **Kafka**, a consumer matches them, and fills are pushed to the browser over SSE. I used a **pessimistic row lock plus a status re-check**, so a re-delivered Kafka message can't fill an order twice, and I group fills per user so two orders can't overwrite the same balance.
 >
-> Then the **AI layer** with Spring AI and Groq. There's a chat assistant with tools and a research agent with a plan–act–observe loop, step and time guardrails, and a RAG knowledge base in Qdrant. The key design rule is that the **LLM can only _stage_ a trade**. Executing it needs an authenticated request from a button the user clicks – so safety doesn't depend on the prompt.
+> Then the **AI layer** with Spring AI and Groq. There's a chat assistant with tools and a research agent with a plan–act–observe loop, step and time guardrails, and a RAG knowledge base in Qdrant. The key design rule is that the **LLM can only _stage_ a trade**. Executing it needs an authenticated request from a button the user clicks – so safety doesn't depend on the prompt. The research agent is a **supervisor over specialist agents** – chart vision, document analysis, market data and a verifier that checks what the vision model read against real price data.
+>
+> Finally, an optional **Python FastAPI service** runs a **LightGBM** model that forecasts each stock's volatility for the next week. I evaluated it **walk-forward** over 17 years against standard baselines like HAR-RV, and it beats them.
 >
 > For auth I used **JWT access tokens plus rotating refresh tokens in httpOnly cookies** with reuse detection. It's containerised with Docker, nginx and a Render blueprint."
 
@@ -33,7 +35,9 @@ Tips: speak slowly, one idea per sentence, pause after the hook. Don't memorise 
 
 - "How do you avoid double-filling an order?" → row lock + `status == OPEN` re-check; explain idempotency.
 - "Why Kafka for a simulation?" → decoupling + replay + I wanted hands-on streaming; honest trade-off: a simple in-process queue would also work at this scale.
-- "What would you change?" → move rate limiter to Redis, add optimistic locking on the balance, real CI.
+- "What would you change?" → move rate limiter to Redis, add optimistic locking on the balance, real CI, a UI for price alerts.
+- "Why predict volatility and not price?" → direction is near a coin flip; volatility clusters, so it's forecastable and checkable against strong baselines.
+- "How do you know the model isn't leaking the future?" → walk-forward splits with an embargo, a test that changes future bars and checks no feature moves, and a shuffled-target run that scores R² below zero.
 
 ---
 
@@ -65,7 +69,7 @@ Tips: speak slowly, one idea per sentence, pause after the hook. Don't memorise 
 
 ### 4:50 – Close (10 s)
 
-"Next I'd add optimistic locking, Redis-backed rate limiting and turn CI back on."
+"There's also a multi-agent research desk and an ML risk model – happy to go into either. Next I'd add optimistic locking, Redis-backed rate limiting and turn CI back on."
 
 **Demo safety checklist** (so nothing breaks live): backend + Postgres + Redis + Kafka up; `GROQ_API_KEY`, `FINNHUB_API_KEY` set; log in once beforehand; keep a screen recording as backup. `TODO: confirm local demo works`.
 

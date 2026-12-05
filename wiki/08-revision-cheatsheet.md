@@ -6,30 +6,34 @@
 
 1. **QuantEdge** = simulated stock research + trading app (virtual $10,000, 20 US stocks, no real money).
 2. Market/limit/stop orders, **Kafka-backed matching engine**, live SSE fill alerts, portfolio/dashboard, wallet top-up (Razorpay **test mode**).
-3. **AI**: chat assistant + research agent (Spring AI + Groq + Qdrant RAG) that can only _propose_ trades – the user's click executes.
+3. **AI**: chat assistant + multi-agent research desk (supervisor + Chart Vision / Document Analyst / Market Data / Verifier; Spring AI + Groq + Qdrant RAG) that can only _propose_ trades – the user's click executes. **ML**: optional LightGBM 5-day volatility/risk forecaster in a Python FastAPI service.
+4. **Optional add-ons** (feature flags, off by default): n8n price-alert webhooks, Neo4j knowledge graph, ML risk forecaster.
 
 ## Tech stack in one line
 
-Next.js 16 / React 19 / TypeScript / Tailwind / React Query → Spring Boot 4 (Java 21) / Spring Security + JWT / JPA + Flyway / GraphQL + REST + SSE → PostgreSQL, Redis (Upstash), Kafka, Qdrant → Groq, Finnhub, Razorpay → Docker, nginx, Render.
+Next.js 16 / React 19 / TypeScript / Tailwind / React Query → Spring Boot 4 (Java 21) / Spring Security + JWT / JPA + Flyway / GraphQL + REST + SSE → PostgreSQL, Redis (Upstash), Kafka, Qdrant → Groq (text, vision, Whisper), Finnhub, Razorpay → Docker, nginx, Render. Optional: Python 3.11 + FastAPI + LightGBM, Neo4j, n8n.
 
 ## Key numbers
 
-| Thing                                               | Number                                                                           |
-| --------------------------------------------------- | -------------------------------------------------------------------------------- |
-| DB tables / migrations                              | 15 / 21 (V1–V21)                                                                 |
-| REST endpoints / GraphQL queries / REST controllers | ~25 / 16 / 10                                                                    |
-| Seeded companies; starting balance                  | 20; $10,000                                                                      |
-| Tests                                               | 35 test files, ~148 `@Test`; JaCoCo gate 40% (target 80%)                        |
-| Commits; dates                                      | 254; 2026-08-07 → 2026-10-04                                                     |
-| Access / refresh token life                         | 15 min / 7 days                                                                  |
-| Login lockout                                       | 5 failures → 15 min (in-memory)                                                  |
-| Cache TTLs                                          | price 15 min · news 1 h · profile/indicators/fundamentals 24 h                   |
-| Price sync                                          | every 15 min, 1.1 s between symbols (Finnhub 60/min)                             |
-| Agent guardrails                                    | 8 steps · 15 s/tool · 2 retries · 120 s run · 300 s approval wait                |
-| RAG                                                 | MiniLM 384-dim; chunk 800 / overlap 120; news sync 06:00 daily; 90-day retention |
-| Wallet rate                                         | $1 = 10 credits                                                                  |
-| Performance numbers                                 | **none measured** – don't invent any (`TODO: measure`)                           |
-| Users                                               | none known – it's not live (`TODO: confirm`)                                     |
+| Thing                                               | Number                                                                                                         |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| DB tables / migrations                              | 20 / 27 (V1–V27)                                                                                               |
+| REST endpoints / GraphQL queries / REST controllers | 33 (incl. 2 SSE) / 24 / 17                                                                                     |
+| Seeded companies; starting balance                  | 20; $10,000                                                                                                    |
+| Tests                                               | 52 backend test files, ~238 `@Test` + 8 pytest; JaCoCo gate 40% (target 80%)                                   |
+| Commits; dates                                      | 302; 2026-08-07 → 2026-12-05                                                                                   |
+| Access / refresh token life                         | 15 min / 7 days                                                                                                |
+| Login lockout                                       | 5 failures → 15 min (in-memory)                                                                                |
+| Cache TTLs                                          | price 15 min · news 1 h · profile/indicators/fundamentals 24 h                                                 |
+| Price sync                                          | every 15 min, 1.1 s between symbols (Finnhub 60/min)                                                           |
+| Agent guardrails                                    | 8 steps · 15 s/tool · 2 retries · 120 s run · 300 s approval wait                                              |
+| Multi-agent budget; uploads                         | 14 LLM calls per run (all agents) · ≤5 attachments · PDF ≤10 MB/30 pages · bytes purged after 7 days           |
+| ML model                                            | LightGBM, 15 features, 5-day horizon; walk-forward 17 years; RMSE 0.490 vs HAR-RV 0.514; regime macro-F1 0.447 |
+| ML schedule; portfolio VaR                          | 22:30 UTC Mon–Fri; 1-day 95% VaR = 1.645·σ$/√252                                                               |
+| RAG                                                 | MiniLM 384-dim; chunk 800 / overlap 120; news sync 06:00 daily; 90-day retention                               |
+| Wallet rate                                         | $1 = 10 credits                                                                                                |
+| Performance numbers                                 | **none measured** – don't invent any (`TODO: measure`)                                                         |
+| Users                                               | none known – it's not live (`TODO: confirm`)                                                                   |
 
 ## Architecture in 5 bullets
 
@@ -37,7 +41,8 @@ Next.js 16 / React 19 / TypeScript / Tailwind / React Query → Spring Boot 4 (J
 - **REST writes / GraphQL reads / SSE push**; Kafka is internal only.
 - **Cache-first**: Redis → Postgres; external APIs only on a miss.
 - **Order engine**: scheduler → Kafka `stock-prices` → matcher (row lock + `OPEN` re-check, per-user sequential) → after-commit `executed-trades` → SSE.
-- **AI safety**: LLM stages `pending_actions`; only an authenticated confirm endpoint executes.
+- **AI safety**: LLM stages `pending_actions`; only an authenticated confirm endpoint executes. File-reading agents have no tools; a Verifier checks vision output against real OHLC.
+- **Optional add-ons** are flag-gated beans: n8n (transactional outbox + HMAC webhook), Neo4j (rebuildable projection), ML service (stateless, shared secret, nightly job).
 
 ```mermaid
 flowchart LR
@@ -47,6 +52,7 @@ flowchart LR
   S <--> K[(Kafka)]
   S --> Q[(Qdrant)]
   S --> L[Groq]
+  S -.-> M[ML service]
 ```
 
 ## Top 10 questions – 1–2 line answers
@@ -61,10 +67,12 @@ flowchart LR
 8. **Why Kafka?** Decouple price fetch from matching, replay, at-least-once; honest: simpler options exist.
 9. **AI tools use?** Claude Code as pair-programmer; I own design, reviewed, debugged real issues. `TODO: confirm`
 10. **Improve/scale?** `@Version`/user lock, Redis for rate limit + SSE fan-out, partition Kafka by symbol, CI + coverage.
+11. **Why several agents?** Different inputs need different models; a separate Verifier grades the vision model; tool-less file readers block prompt injection; digests keep the planner's context small.
+12. **ML – why volatility, how evaluated?** Volatility clusters (direction ≈ coin flip); walk-forward with embargo vs HAR-RV/EWMA/persistence; leak test + shuffled-target check.
 
 ## Core concepts (one line each)
 
-JWT (signed, not encrypted) · refresh-token rotation · httpOnly cookie · CORS/CSRF/SameSite · BCrypt · idempotency · pessimistic vs optimistic lock · `@Transactional` proxy & self-invocation · N+1 · Flyway · partial unique index · AOP · virtual threads · Kafka topic/partition/group/offset · manual ack · cache-aside/TTL · SSE vs WebSocket · GraphQL vs REST · React Query · embeddings/RAG/BM25/RRF · tool calling · agent loop · human-in-the-loop · HMAC/webhook · reverse proxy · multi-stage Docker.
+JWT (signed, not encrypted) · refresh-token rotation · httpOnly cookie · CORS/CSRF/SameSite · BCrypt · idempotency · pessimistic vs optimistic lock · `@Transactional` proxy & self-invocation · N+1 · Flyway · partial unique index · AOP · virtual threads · Kafka topic/partition/group/offset · manual ack · cache-aside/TTL · SSE vs WebSocket · GraphQL vs REST · React Query · embeddings/RAG/BM25/RRF · tool calling · agent loop · supervisor/specialist agents · prompt injection · human-in-the-loop · transactional outbox · walk-forward validation · volatility/VaR · SHAP · HMAC/webhook · reverse proxy · multi-stage Docker.
 
 ## My 3 challenges (STAR one-liners)
 
@@ -83,3 +91,5 @@ JWT (signed, not encrypted) · refresh-token rotation · httpOnly cookie · CORS
 | Prices only every 15 min                           | "Free API limits; simulator; would use a streaming feed in production."        |
 | Heavy AI-assisted development                      | "I can explain every module; here are bugs I debugged myself."                 |
 | Not deployed                                       | "Deploy-ready (Docker, nginx, Render blueprint); `TODO: deploy`."              |
+| Price alerts have no UI                            | "Backend, API and SSE event are done and tested; the page is next."            |
+| Regime classifier only modest (macro-F1 0.447)     | "I report it honestly; the volatility forecast itself beats strong baselines." |

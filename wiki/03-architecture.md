@@ -8,11 +8,12 @@
 - **Frontend ⇄ Spring Boot backend** – three channels, chosen on purpose (rule in [CLAUDE.md](../CLAUDE.md)):
   - **REST** (`/api/...`) for **writes** – login, buy/sell, place/cancel order, chat, wallet, exports.
   - **GraphQL** (`/graphql`) for **reads** – dashboard, portfolio, orders, company detail, etc.
-  - **SSE** (`/api/orders/stream`, `/api/v1/agent/trace/{id}`) for **server push** – fill notifications and the agent's live reasoning.
+  - **SSE** (`/api/orders/stream`, `/api/v1/agent/trace/{id}`) for **server push** – fill notifications, price/risk alerts and the agent's live reasoning.
 - **Backend ⇄ PostgreSQL** – all permanent data (JPA + Flyway).
 - **Backend ⇄ Redis (Upstash REST)** – cache-first for market data; cache failure = cache miss, never an error (`RedisCacheClient`).
 - **Backend ⇄ Kafka** – _internal only_: price events → matching engine → trade events → SSE.
-- **Backend ⇄ Groq / Qdrant / Finnhub / Twelve Data / Alpha Vantage / Razorpay** – external services.
+- **Backend ⇄ Groq / Qdrant / Finnhub / Twelve Data / Alpha Vantage / Razorpay** – external services. Groq serves three models: text, vision and Whisper speech-to-text.
+- **Optional add-ons, each behind a flag and off by default:** **n8n** (the backend POSTs a signed webhook when a price alert fires), **Neo4j** (a graph projection rebuildable from Postgres), and the **Python ML service** (the backend sends it price bars once per weekday and stores the risk forecasts it returns). Nothing in the core app depends on them being up.
 - **nginx** (one-host deploy) puts frontend and backend behind a single origin so the refresh cookie is first-party.
 
 It is a **modular monolith**: one Spring Boot process; "Market Data / Orders / AI / Wallet / Matcher" are packages, not microservices (the README diagram caption says the same).
@@ -34,7 +35,7 @@ flowchart TB
       GQL[GraphQL resolvers - reads]
       SSE[SSE emitters]
       SVC[Services: Order, Matcher, Wallet, Chat, Agent, Export]
-      SCH[Schedulers: PriceSync, NewsSync, OrderExpiry]
+      SCH[Schedulers: PriceSync, NewsSync, OrderExpiry, AttachmentPurge, RiskForecast]
       KP[Kafka producers]
       KC[Kafka consumers]
     end
@@ -45,6 +46,9 @@ flowchart TB
     EXT[Finnhub / Twelve Data / Alpha Vantage]
     LLM[Groq LLM]
     RZP[Razorpay]
+    ML[ML service - FastAPI, optional]
+    N4J[(Neo4j - optional)]
+    N8N[n8n - optional]
 
     U --> NGX
     NGX -->|/| UI
@@ -63,6 +67,9 @@ flowchart TB
     SCH --> RD
     SCH --> KP --> KF --> KC --> SVC
     KC --> SSE
+    SCH -.-> ML
+    SVC -.-> N4J
+    SVC -.-> N8N
 ```
 
 ## 3. Request flow – "place a limit order" (REST → DB → Kafka → SSE)
@@ -165,9 +172,9 @@ sequenceDiagram
     PC->>PS: confirm(user) -> OrderService.buy/placeOrder
 ```
 
-## 6. ER diagram (15 tables)
+## 6. ER diagram (20 tables)
 
-From the JPA entities in `backend/.../entity/` and migrations V1–V21.
+From the JPA entities in `backend/.../entity/` and migrations V1–V27.
 
 ```mermaid
 erDiagram
@@ -189,6 +196,13 @@ erDiagram
     ORDERS ||--o{ ORDER_EXECUTIONS : filled_by
     AGENT_RUNS ||--o{ AGENT_STEPS : logs
     AGENT_RUNS ||--o| PENDING_ACTIONS : may_raise
+    USERS ||--o{ ATTACHMENTS : uploads
+    AGENT_RUNS ||--o{ AGENT_RUN_ATTACHMENTS : uses
+    ATTACHMENTS ||--o{ AGENT_RUN_ATTACHMENTS : linked_in
+    USERS ||--o{ ALERTS : sets
+    COMPANIES ||--o{ ALERTS : watched_by
+    ALERTS ||--o{ NOTIFICATION_OUTBOX : queues
+    COMPANIES ||--o{ RISK_FORECASTS : forecast_for
     USERS {
       uuid id PK
       string email UK
@@ -223,17 +237,40 @@ erDiagram
       string razorpay_order_id UK
       decimal credits_awarded
       enum status }
+    ATTACHMENTS { uuid id PK
+      enum kind "CHART_IMAGE DOCUMENT PORTFOLIO_SCREENSHOT"
+      string sha256
+      bytes content "purged after 7 days"
+      string extracted_text }
+    ALERTS { uuid id PK
+      string condition_type "PRICE_ABOVE PRICE_BELOW"
+      decimal threshold
+      int cooldown_seconds
+      timestamp last_fired_at }
+    NOTIFICATION_OUTBOX { uuid id PK
+      string payload_json
+      string status "PENDING SENT FAILED DEAD"
+      int attempt_count }
+    RISK_FORECASTS { uuid id PK
+      date as_of
+      double predicted_vol
+      string regime "LOW NORMAL HIGH"
+      jsonb drivers
+      string model_version
+      double realized_vol "backfilled" }
 ```
 
-`oauth_codes` (one-time Google login codes) is the 15th table and has no FK to users.
-Unique constraints: `portfolios(user_id, company_id)`, `watchlists(user_id, company_id)`, `orders.idempotency_key`, `companies.symbol`, partial unique index `pending_actions(user_id) WHERE status='PENDING'`.
+`oauth_codes` (one-time Google login codes) has no FK to users. `agent_steps` also gained an `agent_name` column (V26) recording which agent did each step.
+Unique constraints: `portfolios(user_id, company_id)`, `watchlists(user_id, company_id)`, `orders.idempotency_key`, `companies.symbol`, partial unique index `pending_actions(user_id) WHERE status='PENDING'`, `risk_forecasts(company_id, as_of, model_version)`.
+
+Tables by feature: core trading and auth (V1–V11), Phase 4 audit log (V12), AI (V13–V15, V19–V21), wallet (V17–V18), price alerts (V22–V23), multimodal (V24–V26), ML (V27).
 
 ## 7. Deployment shapes
 
-| Shape                | How                                                                                                                                                 | Files                                                         |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| One host             | `docker compose --profile local up --build` → nginx on :80                                                                                          | `docker-compose.yml`, `nginx/nginx.conf`, `docs/nginx.md`     |
-| Split hosts (Render) | 2 services; Next.js rewrites `/api` + `/graphql` to the backend; SSE and Google login go straight to the backend (`NEXT_PUBLIC_DIRECT_BACKEND_URL`) | `render.yaml`, `docs/deploy.md`, `frontend/src/lib/config.ts` |
+| Shape                | How                                                                                                                                                                             | Files                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| One host             | `docker compose --profile local up --build` → nginx on :80                                                                                                                      | `docker-compose.yml`, `nginx/nginx.conf`, `docs/nginx.md`     |
+| Split hosts (Render) | 2 services (+ optional `quantedge-ml`); Next.js rewrites `/api` + `/graphql` to the backend; SSE and Google login go straight to the backend (`NEXT_PUBLIC_DIRECT_BACKEND_URL`) | `render.yaml`, `docs/deploy.md`, `frontend/src/lib/config.ts` |
 
 ## 8. Annotated folder structure
 
@@ -245,7 +282,15 @@ Quant Edge/
 ├── render.yaml                Render Blueprint (hosted deploy)
 ├── lefthook.yml               git hooks (lint, format, tests, commitlint)
 ├── nginx/nginx.conf           single-origin proxy (SSE-aware)
-├── docs/                      api-contract, deploy, docker, nginx guides
+├── docs/                      index (README), api-contract, deploy, docker, nginx, n8n, integration decisions, ML
+├── wiki/                      this interview study kit
+├── n8n/workflows/             importable price-alert workflow (optional)
+├── ml/                        Python FastAPI + LightGBM risk forecaster (optional)
+│   ├── quantedge_ml/          feature code shared by training and serving
+│   ├── training/              fetch history, build features, walk-forward train
+│   ├── app/main.py            FastAPI service (/health, /v1/volatility/predict, /v1/model/card)
+│   ├── artifacts/             committed model, metrics, plots
+│   └── tests/                 pytest
 ├── backend/                   Spring Boot (Maven)
 │   ├── pom.xml                deps, Spotless, Checkstyle, JaCoCo
 │   ├── Dockerfile             multi-stage build -> JRE alpine, non-root
@@ -254,28 +299,31 @@ Quant Edge/
 │       │   ├── controller/    REST (writes) + SSE endpoints
 │       │   ├── resolver/      GraphQL (reads)
 │       │   ├── service/       business logic (Order, Matcher, Wallet, Chat...)
-│       │   │   ├── agent/     research agent: orchestrator, state machine, retry
+│       │   │   ├── agent/     research agent: supervisor orchestrator, state machine, retry, specialist/ agents
+│       │   │   ├── multimodal/ attachments, voice transcription, screenshot import
 │       │   │   └── export/    PDF / CSV generators
 │       │   ├── security/      JWT filter/service, OAuth2 handlers, rate limiter
 │       │   ├── kafka/         producers, consumers, topic + serializer config
 │       │   ├── cache/         Redis REST client + per-data-type caches (TTLs)
 │       │   ├── external/      Finnhub / TwelveData / AlphaVantage / Razorpay clients
 │       │   ├── rag/           chunking, ingestion, retrieval (BM25, RRF), eval harness
+│       │   ├── graph/         Neo4j sync, queries, backfill (optional)
+│       │   ├── ml/            ML client, nightly RiskForecastJob + scheduler (optional)
 │       │   ├── aop/           @Auditable + AuditAspect
-│       │   ├── scheduler/     price sync, news sync, order expiry
+│       │   ├── scheduler/     price sync, news sync, order expiry, attachment purge
 │       │   ├── sse/           OrderSseRegistry (emitters per user)
 │       │   ├── entity/ repository/ dto/ mapper/ enums/ exception/
 │       │   └── config/        Spring AI tools, guardrail props, health indicators
 │       └── resources/
 │           ├── application.properties
-│           ├── db/migration/  V1..V21 Flyway
+│           ├── db/migration/  V1..V27 Flyway
 │           ├── graphql/schema.graphqls
 │           └── rag/           gold_set.json, news_corpus.json, research_notes_corpus.json
 ├── backend/src/test/          unit + integration tests (H2 profile; Testcontainers ITs)
 └── frontend/                  Next.js
     └── src/
         ├── app/               (app)/ logged-in pages, (auth)/ login+register, oauth2/callback
-        ├── components/        feature folders: stocks, trade, chat, research, wallet...
+        ├── components/        feature folders: stocks, trade, chat, research, multimodal, risk, wallet...
         ├── hooks/             React Query hooks (useDashboard, usePlaceOrder, useOrderStream...)
         ├── lib/api/           REST client with 401 -> refresh -> retry
         ├── lib/graphql/       GraphQL query helpers

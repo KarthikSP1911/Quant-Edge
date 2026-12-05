@@ -3,8 +3,109 @@
 Per CLAUDE.md's API Design Rules: **REST** for writes, **GraphQL** for reads, **SSE** for push.
 Kafka is internal only — the frontend never touches it.
 
-Each Phase 4 feature documents its own endpoints in its own section below. Only edit the section
-for the feature you are building.
+The [catalogue](#endpoint-catalogue) lists every endpoint the backend exposes. After it, the Phase 4
+features document their contracts in detail, each in its own section. Only edit the section for
+the feature you are building, and add new endpoints to the catalogue in the same commit.
+
+## Endpoint catalogue
+
+33 REST endpoints across 17 controllers (two of them SSE streams) and 24 GraphQL queries. There
+are no GraphQL mutations, because every write is REST.
+
+**Auth.** Unless a row says _public_, a request needs `Authorization: Bearer <access token>`. The
+two SSE streams also accept the token as a `?token=` query parameter, because `EventSource` can't
+set headers. _Admin_ means the caller must also have the `ADMIN` role, which the controller
+checks. Otherwise the response is 403.
+
+### REST: auth (`AuthController`)
+
+| Method | Path                        | Auth   | Purpose                                                                 |
+| ------ | --------------------------- | ------ | ----------------------------------------------------------------------- |
+| POST   | `/api/auth/register`        | public | Create an email/password account                                        |
+| POST   | `/api/auth/login`           | public | Returns an access token and sets the `SameSite=Lax` refresh cookie      |
+| POST   | `/api/auth/refresh`         | public | Rotates the refresh cookie and returns a new access token               |
+| POST   | `/api/auth/logout`          | public | Revokes the refresh token and clears the cookie                         |
+| POST   | `/api/auth/oauth2/callback` | public | Exchanges the one-time code from the Google sign-in redirect for tokens |
+| GET    | `/api/auth/me`              | JWT    | The signed-in user. The one REST read, used to bootstrap the session    |
+
+Google sign-in itself starts at `/oauth2/authorization/google` and returns to
+`/login/oauth2/code/google`, both handled by Spring Security on the backend host.
+
+### REST: trading and portfolio
+
+| Method | Path                                  | Controller                  | Purpose                                                                           |
+| ------ | ------------------------------------- | --------------------------- | --------------------------------------------------------------------------------- |
+| POST   | `/api/orders/buy`                     | `OrderController`           | Market buy, filled immediately                                                    |
+| POST   | `/api/orders/sell`                    | `OrderController`           | Market sell, filled immediately                                                   |
+| POST   | `/api/orders`                         | `OrderController`           | Book a limit / stop-loss / stop-limit order for the matching engine               |
+| POST   | `/api/orders/{orderId}/cancel`        | `OrderController`           | Cancel an open order                                                              |
+| POST   | `/api/watchlist/{symbol}`             | `WatchlistController`       | Add to the watchlist                                                              |
+| DELETE | `/api/watchlist/{symbol}`             | `WatchlistController`       | Remove from the watchlist                                                         |
+| POST   | `/api/alerts`                         | `AlertController`           | Create a price-above / price-below alert                                          |
+| PUT    | `/api/alerts/{alertId}`               | `AlertController`           | Update an alert                                                                   |
+| DELETE | `/api/alerts/{alertId}`               | `AlertController`           | Delete an alert                                                                   |
+| POST   | `/api/exports/portfolio-pdf`          | `ExportController`          | Holdings report, see [Export Reports](#export-reports-phase-4)                    |
+| POST   | `/api/exports/trade-history-csv`      | `ExportController`          | Every fill as CSV                                                                 |
+| POST   | `/api/exports/tax-pnl-pdf`            | `ExportController`          | Realized gains/losses report                                                      |
+| POST   | `/api/v1/portfolio/import-screenshot` | `PortfolioImportController` | Multipart. Reads a broker holdings screenshot into suggestions only, never orders |
+
+### REST: wallet (Razorpay Test Mode)
+
+| Method | Path                           | Auth                       | Purpose                                                                       |
+| ------ | ------------------------------ | -------------------------- | ----------------------------------------------------------------------------- |
+| POST   | `/api/wallet/checkout-session` | JWT                        | Creates a Razorpay Order server-side for the Checkout.js modal                |
+| POST   | `/api/wallet/verify-payment`   | JWT                        | Verifies the HMAC-SHA256 payment signature, then credits the virtual balance  |
+| POST   | `/api/webhooks/razorpay`       | public, signature-verified | `payment.captured` backup, idempotent. 503 if `RAZORPAY_WEBHOOK_SECRET` unset |
+
+### REST: AI
+
+| Method | Path                                 | Controller                | Purpose                                                                                                                              |
+| ------ | ------------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/api/v1/chat`                       | `ChatController`          | One chat turn with the tool-calling assistant                                                                                        |
+| DELETE | `/api/v1/chat`                       | `ChatController`          | Clear chat history and drop any staged trade (204)                                                                                   |
+| POST   | `/api/v1/chat/pending-order/confirm` | `PendingOrderController`  | Execute the staged trade. Only the user's Accept click calls this                                                                    |
+| POST   | `/api/v1/chat/pending-order/cancel`  | `PendingOrderController`  | Discard the staged trade                                                                                                             |
+| POST   | `/api/v1/agent/research/{symbol}`    | `ResearchAgentController` | Start a research run. Optional body `{objective, attachmentIds}`. Returns `{sessionId}` at once; the run continues in the background |
+| POST   | `/api/v1/attachments`                | `AttachmentController`    | Multipart upload of a chart image or PDF, sanitized and stored                                                                       |
+| POST   | `/api/v1/voice/transcribe`           | `VoiceController`         | Multipart audio to text with Whisper. Audio is never stored                                                                          |
+
+The attachment, voice and screenshot-import endpoints return 503 when `MULTIMODAL_ENABLED=false`.
+nginx allows them 12 MB bodies; every other route keeps the 1 MB default.
+
+### REST: admin
+
+| Method | Path                               | Controller                | Purpose                                                                                      |
+| ------ | ---------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------- |
+| POST   | `/api/admin/graph/backfill`        | `GraphBackfillController` | Rebuild Neo4j Company/Sector/ResearchNote nodes from Postgres (`NEO4J_ENABLED`)              |
+| POST   | `/api/admin/ml/risk-forecasts/run` | `MlAdminController`       | Start a risk-forecast run now: 202 started, 409 already running, 503 when `ML_ENABLED=false` |
+
+### SSE
+
+| Path                                  | Controller                | Events                                                                                                                                                                                                                                                                                      |
+| ------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/orders/stream`              | `OrderStreamController`   | One stream per user: `order-fill` (a booked order filled), `alert-fired` (a price alert triggered), `risk-alert` (a held stock's forecast regime turned HIGH)                                                                                                                               |
+| `GET /api/v1/agent/trace/{sessionId}` | `ResearchAgentController` | Research run trace: `planning`, `plan`, `tool_call`, `observation`, `replan`, `validate`, `awaiting_approval`, `final`, `saving_report`, `complete`, `error`, plus `handoff`, `specialist_start`, `specialist_result`, `verification` from the agent team. Only the run's owner may connect |
+
+### GraphQL queries (`POST /graphql`)
+
+All require a JWT and return only the caller's own data where the data is per-user. The schema is
+`backend/src/main/resources/graphql/schema.graphqls`.
+
+| Area               | Queries                                                                                                                                       |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Market data        | `companies`, `company(symbol)`, `stockDetail(symbol, interval, outputSize)`, `stockComparison(symbols, …)`                                    |
+| Portfolio          | `dashboard`, `portfolio`, `watchlist`, `portfolioTimeMachine(asOfDate)`, `walletTransactions`                                                 |
+| Orders             | `openOrders`, `filledOrders`, `orderHistory`                                                                                                  |
+| Activity           | `activityTimeline(action, entityType, startDate, endDate, page, size)`                                                                        |
+| AI                 | `chatHistory`, `pendingOrder`, `researchNotes(symbol)`                                                                                        |
+| Price alerts       | `alerts`                                                                                                                                      |
+| Knowledge graph    | `relatedCompanies(symbol, depth, limit)`, `companyNewsGraph(symbol, limit)` — `[]` when `NEO4J_ENABLED=false`                                 |
+| ML risk forecaster | `riskForecast(symbol)`, `riskForecastHistory(symbol, days)`, `riskRanking`, `portfolioRisk`, `modelCard` — null/empty when `ML_ENABLED=false` |
+
+### Health
+
+`/actuator/health` (with `/liveness` and `/readiness` groups) is public. See
+[docker.md](docker.md#health-checks).
 
 ## Audit Log
 
