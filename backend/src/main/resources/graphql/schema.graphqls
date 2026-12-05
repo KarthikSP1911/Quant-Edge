@@ -278,6 +278,130 @@ type CompanyNewsGraphEntry {
     publishedAt: String
 }
 
+# --- ML risk forecaster (feature flag ML_ENABLED) ---
+# Volatilities are annualized fractions (0.25 = 25%). With the flag off, these resolve to
+# null / empty - see RiskResolver.
+
+enum RiskRegime {
+    LOW
+    NORMAL
+    HIGH
+}
+
+type RiskDriver {
+    feature: String!
+    label: String!
+    impact: Float!
+}
+
+type RiskForecast {
+    symbol: String!
+    companyName: String!
+    asOf: String!
+    horizonDays: Int!
+    predictedVol: Float!
+    recentVol: Float!
+    typicalVol: Float!
+    regime: RiskRegime!
+    previousRegime: RiskRegime
+    probLow: Float!
+    probNormal: Float!
+    probHigh: Float!
+    drivers: [RiskDriver!]!
+    realizedVol: Float
+    modelVersion: String!
+}
+
+type HoldingRisk {
+    symbol: String!
+    name: String!
+    quantity: Int!
+    marketValue: Float!
+    weight: Float!
+    forecast: RiskForecast
+}
+
+type PortfolioRisk {
+    asOf: String
+    totalValue: Float!
+    coveredValue: Float!
+    predictedVol: Float
+    valueAtRisk95: Float
+    correlationSource: String!
+    holdings: [HoldingRisk!]!
+    newlyHighRisk: [String!]!
+}
+
+type ModelMetric {
+    model: String!
+    label: String!
+    rmse: Float!
+    mae: Float!
+    r2: Float!
+    qlike: Float!
+}
+
+type YearMetric {
+    year: Int!
+    lgbmRmse: Float!
+    harRmse: Float!
+    ewmaRmse: Float!
+    naiveRmse: Float!
+}
+
+type RegimeClass {
+    label: String!
+    precision: Float!
+    recall: Float!
+    f1: Float!
+    support: Int!
+}
+
+type RegimeEvaluation {
+    accuracy: Float!
+    f1Macro: Float!
+    classes: [RegimeClass!]!
+    confusion: [[Int!]!]!
+}
+
+type FeatureImportance {
+    feature: String!
+    label: String!
+    share: Float!
+}
+
+type ScatterPoint {
+    predicted: Float!
+    realized: Float!
+}
+
+type LiveTracking {
+    evaluated: Int!
+    rmse: Float
+    regimeAccuracy: Float
+}
+
+type ModelCard {
+    version: String!
+    trainedAt: String!
+    horizonDays: Int!
+    trainRows: Int!
+    symbols: [String!]!
+    dataStart: String!
+    dataEnd: String!
+    testYearStart: Int!
+    testYearEnd: Int!
+    oosRows: Int!
+    overall: [ModelMetric!]!
+    byYear: [YearMetric!]!
+    regime: RegimeEvaluation!
+    baselineRegimeF1Macro: Float!
+    featureImportance: [FeatureImportance!]!
+    scatter: [ScatterPoint!]!
+    shuffledTargetR2: Float!
+    live: LiveTracking!
+}
+
 type Query {
     companies: [Company!]!
     company(symbol: String!): Company
@@ -305,4 +429,9 @@ type Query {
     alerts: [Alert!]!
     relatedCompanies(symbol: String!, depth: Int = 2, limit: Int = 10): [RelatedCompany!]!
     companyNewsGraph(symbol: String!, limit: Int = 10): [CompanyNewsGraphEntry!]!
+    riskForecast(symbol: String!): RiskForecast
+    riskForecastHistory(symbol: String!, days: Int = 90): [RiskForecast!]!
+    riskRanking: [RiskForecast!]!
+    portfolioRisk: PortfolioRisk!
+    modelCard: ModelCard
 }
