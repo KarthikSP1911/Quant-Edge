@@ -19,6 +19,7 @@ Building from scratch. No existing codebase to migrate or reference.
 - **DevOps:** Docker Compose, nginx (single-origin reverse proxy, `nginx/nginx.conf`), Render Blueprint (`render.yaml`)
 - **Workflow automation (optional):** n8n Community Edition, feature-flagged (`N8N_ENABLED`, default off) — delivers price-alert notifications only, see Database section below
 - **Knowledge graph (optional):** Neo4j Community Edition via the plain Bolt driver, feature-flagged (`NEO4J_ENABLED`, default off) — see Database section below
+- **ML risk forecaster (Phase 7):** Python 3.11 FastAPI service in `ml/` serving a LightGBM 5-day volatility model, feature-flagged (`ML_ENABLED`, default off) — see Database section below
 
 ## API Design Rules
 
@@ -35,9 +36,9 @@ Building from scratch. No existing codebase to migrate or reference.
 - Cache-first: ~90% of page loads must hit Redis/Postgres only. External APIs are called on cache miss only.
 - External API rate limits are hard constraints: Finnhub 60/min, Twelve Data 800/day, Alpha Vantage 25/day, Groq 30/min
 
-## Database — 15 tables
+## Database — 16 tables
 
-users, companies, portfolios, transactions, orders, order_executions, watchlists, audit_logs, research_notes, alerts, notification_outbox, chat_history, wallet_transactions, agent_runs, agent_steps
+users, companies, portfolios, transactions, orders, order_executions, watchlists, audit_logs, research_notes, alerts, notification_outbox, chat_history, wallet_transactions, agent_runs, agent_steps, risk_forecasts
 
 All schema changes go through Flyway migrations. Never hand-edit a migration that has already been applied — write a new one.
 
@@ -48,6 +49,8 @@ All schema changes go through Flyway migrations. Never hand-edit a migration tha
 `alerts` backs user-set price-above/price-below alerts, evaluated in-process against every `stock-prices` Kafka tick (`AlertEvaluationService`, its own consumer group — never touches order matching) with cooldown/no-double-fire enforced by an atomic DB claim, not a cache. `notification_outbox` records each fire in the same transaction and backs the optional n8n webhook delivery (`NotificationDispatcher`): HMAC-SHA256 signed, retried with backoff, gated entirely by `N8N_ENABLED` (default off) — alerts still fire, record, and push a live SSE update with the flag off; only the outbound webhook is affected. This lives outside the 7-phase build plan below — it was added on its own `feature/n8n-price-alerts` branch, and commits use the `n8n` commitlint scope. See README's "Price Alerts" section and `docs/n8n-setup.md`/`docs/integration-decisions.md` for the full design.
 
 A Neo4j knowledge graph (Company/Sector/NewsArticle/ResearchNote nodes) is an optional projection derived from Postgres and Qdrant, feature-flagged (`NEO4J_ENABLED`, default off) and never the source of truth for anything — it can be dropped and rebuilt via an admin-only backfill endpoint. Every bean that touches it is individually conditional on the flag, so disabled means no Bolt connection is ever attempted. It lives outside the 7-phase build plan below — it was added on its own `feature/neo4j-knowledge-graph` branch, and commits use the `neo4j` commitlint scope. See README's "Knowledge Graph" section and `docs/integration-decisions.md` for the full design and the decisions behind it (driver choice, server image pin, why the RAG graph-expansion flag stays off).
+
+`risk_forecasts` backs the ML risk forecaster (Phase 7, branch `phase-7/ml-risk-forecaster`, commit scope `ml`). Every weekday after the US close, `RiskForecastJob` loads daily bars cache-first (one Twelve Data call per company + SPY), gets 5-day volatility forecasts from the stateless `ml/` FastAPI service (`X-ML-Key` shared secret), upserts one row per company/day/model version, pushes a `risk-alert` SSE event to holders when a stock's regime turns HIGH (SSE only — `notification_outbox` requires a user `alerts` row), and backfills `realized_vol` once the horizon has passed for live tracking. Every bean that calls the ML service is conditional on `ML_ENABLED` (default off); the GraphQL reads (`riskForecast`, `riskForecastHistory`, `riskRanking`, `portfolioRisk`, `modelCard`) resolve to null/empty when it's off. The model is trained offline in `ml/training/` with walk-forward validation against persistence, EWMA and HAR-RV baselines; `ml/artifacts/` (model, metrics, plots) is committed. See `docs/ml-risk-forecaster.md`.
 
 ## Branding / Design Tokens
 
