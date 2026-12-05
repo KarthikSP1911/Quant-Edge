@@ -8,12 +8,12 @@ Building from scratch. No existing codebase to migrate or reference.
 
 ## Tech Stack
 
-- **Backend:** Spring Boot 3.x, Java 17+, Maven
-- **Frontend:** Next.js App Router, TypeScript, Tailwind, shadcn/ui
-- **DB:** PostgreSQL 15+ with Flyway migrations
-- **Cache:** Redis 7+
-- **Messaging:** Apache Kafka (KRaft mode, no Zookeeper)
-- **GenAI:** Groq via Spring AI (openai/gpt-oss-120b, OpenAI-compatible client)
+- **Backend:** Spring Boot 4.x (`backend/pom.xml` pins the parent), Java 21, Maven
+- **Frontend:** Next.js 16 App Router, React 19, TypeScript, Tailwind. shadcn/ui is the planned component kit, but none is installed yet; components are hand-built
+- **DB:** PostgreSQL 16 (Neon hosted, `postgres:16-alpine` locally) with Flyway migrations
+- **Cache:** Redis 7, always spoken to over Upstash's REST protocol (`redis-http` shim locally)
+- **Messaging:** Apache Kafka — Aiven (SASL_SSL) hosted; the local compose stack runs Bitnami Kafka with ZooKeeper (`local` profile)
+- **GenAI:** Groq via Spring AI 2.0 (openai/gpt-oss-120b, OpenAI-compatible client)
 - **Charts:** TradingView lightweight-charts
 - **Testing:** JUnit 5, Mockito, Testcontainers
 - **DevOps:** Docker Compose, nginx (single-origin reverse proxy, `nginx/nginx.conf`), Render Blueprint (`render.yaml`)
@@ -81,9 +81,12 @@ Logo: "Quant" in #0F172A + "Edge" in #2563EB. No tagline under the logo.
 2. Core CRUD — companies, portfolio, market orders, dashboard, GraphQL reads (13)
 3. Kafka + order matching engine — limit/stop-loss/stop-limit, SSE (16)
 4. Standout features — audit log + AOP, comparison, time machine, exports (18)
-5. GenAI + research agent — Spring AI, 9 tools, 5-step agent, SSE trace (13)
-6. Testing + DevOps — 80%+ coverage, Testcontainers, Actuator (9)
-7. ML optional — FastAPI, FinBERT, price prediction (8)
+5. GenAI + research agent — Spring AI, 9 tools, 5-step agent, SSE trace (13). The fixed 5-step
+   pipeline was later replaced by the plan/act/observe supervisor described above.
+6. Testing + DevOps — 80%+ coverage, Testcontainers, Actuator (9). The JaCoCo floor in
+   `backend/pom.xml` is currently 40%; 80% is still the target.
+7. ML optional — FastAPI + a LightGBM 5-day volatility/risk forecaster (shipped). The original
+   FinBERT and price-direction ideas were dropped; `docs/ml-risk-forecaster.md` explains why.
 
 **Hard rule:** do not start a phase until the previous one is fully working and demo-able.
 
@@ -107,9 +110,11 @@ Repo-wide git hooks and linting are enforced via **Lefthook**, installed once at
 root (not per-package). See `.claude/skills/setup/SKILL.md` for first-time setup steps.
 
 Git hooks are defined in `lefthook.yml`; commit messages are checked by `commitlint.config.js`
-against `@commitlint/config-conventional` (`tooling` was added to the scope list beyond the
-original domain list, for repo-wide/meta changes — CI config, lint rules, build scripts — that
-don't belong to a single feature domain). Frontend lint/format rules are in
+against `@commitlint/config-conventional`. Scopes are required and limited to the list in that
+file: the original domains (`auth`, `portfolio`, `orders`, `kafka`, `graphql`, `agent`, `ui`,
+`db`, `docker`), `tooling` for repo-wide/meta changes (CI config, lint rules, build scripts, docs
+that span the repo) that don't belong to a single feature domain, and one scope per add-on
+feature (`wallet`, `n8n`, `neo4j`, `multimodal`, `ml`). Headers are capped at 72 characters. Frontend lint/format rules are in
 `frontend/eslint.config.mjs` and `frontend/.prettierrc.json`; backend formatting/style rules are
 in `pom.xml` (Spotless) and `backend/checkstyle.xml`. Root-level whitespace/line-ending rules are
 in `.editorconfig` and `.gitattributes`.
@@ -139,3 +144,15 @@ Phase 6.
   rebuild.
 - A new env var must be added to `.env.example`, `docker-compose.yml` (backend service) and
   `render.yaml` in the same commit. Commit scope for this work is `docker`.
+- The optional `ml/` service is a third Render web service (`quantedge-ml`, free plan) and a
+  `ml`/`local` compose profile. The backend reaches it at `ML_SERVICE_URL` with the `X-ML-Key`
+  shared secret.
+
+## Documentation
+
+- `docs/README.md` indexes every doc in the repo. `README.md` is the overview; each add-on feature
+  has its own section there plus a doc in `docs/`.
+- When behaviour, endpoints, env vars or tables change, update `README.md`, the matching `docs/`
+  file and `docs/api-contract.md` (endpoint catalogue) in the same commit.
+- `wiki/` is an interview study kit with hard-coded repo counts (tables, migrations, endpoints).
+  Refresh its numbers when those change.
