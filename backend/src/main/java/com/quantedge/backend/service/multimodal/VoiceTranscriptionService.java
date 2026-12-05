@@ -10,6 +10,7 @@ import org.springframework.ai.audio.transcription.AudioTranscriptionPrompt;
 import org.springframework.ai.audio.transcription.TranscriptionModel;
 import org.springframework.ai.openai.OpenAiAudioTranscriptionModel;
 import org.springframework.ai.openai.OpenAiAudioTranscriptionOptions;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
@@ -32,10 +33,11 @@ public class VoiceTranscriptionService {
     private final MultimodalProperties properties;
     private final TranscriptionModel transcriptionModel;
 
+    @Autowired
     public VoiceTranscriptionService(
             MultimodalProperties properties,
             @Value("${spring.ai.openai.api-key}") String apiKey,
-            @Value("${spring.ai.openai.base-url}") String baseUrl) {
+            @Value("${spring.ai.openai.base-url:https://api.groq.com/openai/v1}") String baseUrl) {
         this(
                 properties,
                 OpenAiAudioTranscriptionModel.builder()
