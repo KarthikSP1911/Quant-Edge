@@ -66,7 +66,11 @@ export default function StockDetailPage() {
 
         {candles && (
           <div className="rounded-lg border border-[var(--color-border)] p-2">
-            <PriceChart candles={candles} overlays={{ bollinger: overlays.bollinger }} />
+            <PriceChart
+              candles={candles}
+              overlays={{ bollinger: overlays.bollinger }}
+              symbol={stock.symbol}
+            />
           </div>
         )}
 
