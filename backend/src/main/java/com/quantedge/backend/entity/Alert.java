@@ -68,9 +68,13 @@ public class Alert {
     @Column(name = "last_fired_at")
     private Instant lastFiredAt;
 
+    // Set on build, like the other entities with an app-assigned UUID: a pre-set id makes Spring
+    // Data merge() instead of persist(), so a Hibernate-generated value never reaches the copy
+    // save() returns, and mapping it to AlertResponse failed with a null createdAt.
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
+    @Builder.Default
+    private Instant createdAt = Instant.now();
 
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)

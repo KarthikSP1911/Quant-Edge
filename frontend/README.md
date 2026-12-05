@@ -47,11 +47,12 @@ fit together on each host.
 | `/oauth2/callback`        | Finishes Google sign-in by exchanging the one-time code                                                                                    |
 | `/dashboard`              | Balance, allocation, holdings and watchlist previews, exports, portfolio risk card (when ML is on)                                         |
 | `/companies`              | Company list                                                                                                                               |
-| `/stocks/[symbol]`        | Quote, chart with indicators ("Ask about this chart"), trade buttons, research notes, risk forecast card                                   |
+| `/stocks/[symbol]`        | Quote, chart with indicators ("Ask about this chart"), trade buttons, "Set alert", research notes, risk forecast card                      |
 | `/portfolio`              | Holdings, exports, import from a broker screenshot                                                                                         |
 | `/portfolio/time-machine` | Portfolio replayed as of a past date                                                                                                       |
 | `/orders`                 | Open, filled and historical orders                                                                                                         |
 | `/watchlist`              | Watchlist with live quotes and a "Rank by AI forecast risk" toggle                                                                         |
+| `/alerts`                 | Create, pause and delete price, daily-move and RSI-cross alerts; fired alerts arrive as toasts                                             |
 | `/compare`                | Side-by-side comparison of 2–3 stocks                                                                                                      |
 | `/research`               | Research workspace: agent runs with attachments, voice input and the live multi-agent trace, saved notes, comparison and time machine tabs |
 | `/chat`                   | AI chat assistant with file attachments and the trade-proposal card                                                                        |

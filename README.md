@@ -94,11 +94,11 @@ Kafka carries order-matching events internally and is never touched by the front
 - **Secure auth** — Spring Security with Google OAuth2 and JWT access/refresh tokens.
 - **Cache-first data layer** — Redis-backed caching (prices, charts, news, indicators, profiles) in
   front of Finnhub / Twelve Data / Alpha Vantage, so ~90% of page loads never hit an external API.
-- **Price alerts _(optional, `N8N_ENABLED`)_** — set a price-above/price-below alert on any
-  symbol; evaluated in-process against every synced price tick (never polled), pushed live over
+- **Price alerts _(webhook delivery optional, `N8N_ENABLED`)_** — set price-above/below,
+  daily-move (% vs previous close) or RSI(14)-cross alerts from the `/alerts` page or any stock
+  page; evaluated in-process against every synced price tick (never polled), toasted live over
   the existing order SSE stream, and optionally delivered to email/Telegram/Slack via a
-  signed-webhook n8n workflow. Backend and API only for now: no frontend page creates alerts or
-  shows `alert-fired` events yet. See [Price Alerts](#price-alerts-optional).
+  signed-webhook n8n workflow. See [Price Alerts](#price-alerts-optional).
 - **Knowledge graph _(optional, `NEO4J_ENABLED`)_** — a Neo4j projection of
   companies/sectors/news/research notes, derived from and rebuildable from Postgres, powering
   `relatedCompanies`/`companyNewsGraph` GraphQL queries and an optional graph-expansion step in the
@@ -1011,8 +1011,9 @@ and import endpoints off; they then answer 503 and text-only research keeps work
 
 ## Price Alerts (optional)
 
-Set a price-above/price-below alert on any symbol through `POST /api/alerts` (there is no frontend
-page for alerts yet); evaluated entirely in-process, never polled by anything external. Off by default (`N8N_ENABLED=false`) — alerts still fire, record, and push a
+Create, pause, resume and delete alerts on the `/alerts` page (or "Set alert" on a stock page),
+backed by `POST/PUT/DELETE /api/alerts` and the `alerts` GraphQL query. Evaluated entirely
+in-process, never polled by anything external. A fired alert shows as a toast in the app. Off by default (`N8N_ENABLED=false`) — alerts still fire, record, and push a
 live SSE update with the flag off; only the outbound webhook notification is affected.
 
 ```mermaid
@@ -1050,6 +1051,23 @@ sequenceDiagram
         end
     end
 ```
+
+- **Condition types.** `threshold` means something different for each:
+
+  | Type                                  | `threshold`        | Fires when                                                       |
+  | ------------------------------------- | ------------------ | ---------------------------------------------------------------- |
+  | `PRICE_ABOVE` / `PRICE_BELOW`         | a price            | the synced price is past it                                      |
+  | `PCT_CHANGE_UP` / `PCT_CHANGE_DOWN`   | a percent, 0.1–50  | the move against the cached quote's previous close is that far   |
+  | `RSI_CROSS_ABOVE` / `RSI_CROSS_BELOW` | an RSI level, 1–99 | RSI(14) crosses the level on this tick (not while it stays past) |
+
+  The percent move reads the previous close from the Finnhub quote the price sync caches just
+  before publishing the tick, so the Kafka message is unchanged. RSI uses the same Wilder
+  smoothing as the stock page's RSI panel (`TechnicalIndicators`), over cached daily bars from
+  `DailyBarsService` with the tick price folded in as the latest close. The last RSI per symbol is
+  kept in Redis (`rsi-last:{symbol}`), so the first tick after an RSI alert is created only seeds
+  it. RSI and the percent move are computed at most once per symbol per tick, and only when an
+  alert of that kind is active. Fired events and webhook payloads carry `observedValue`: the
+  price, percent move or RSI that met the condition.
 
 - **Evaluation** (`AlertEvaluationService`) hooks into the `stock-prices` Kafka topic via its own
   consumer group (`AlertEvaluatorConsumer`) — a separate subscription, not a change to

@@ -41,7 +41,7 @@ Google sign-in itself starts at `/oauth2/authorization/google` and returns to
 | POST   | `/api/orders/{orderId}/cancel`        | `OrderController`           | Cancel an open order                                                              |
 | POST   | `/api/watchlist/{symbol}`             | `WatchlistController`       | Add to the watchlist                                                              |
 | DELETE | `/api/watchlist/{symbol}`             | `WatchlistController`       | Remove from the watchlist                                                         |
-| POST   | `/api/alerts`                         | `AlertController`           | Create a price-above / price-below alert                                          |
+| POST   | `/api/alerts`                         | `AlertController`           | Create an alert: price above/below, daily % move, or RSI(14) cross                |
 | PUT    | `/api/alerts/{alertId}`               | `AlertController`           | Update an alert                                                                   |
 | DELETE | `/api/alerts/{alertId}`               | `AlertController`           | Delete an alert                                                                   |
 | POST   | `/api/exports/portfolio-pdf`          | `ExportController`          | Holdings report, see [Export Reports](#export-reports-phase-4)                    |
@@ -83,7 +83,7 @@ nginx allows them 12 MB bodies; every other route keeps the 1 MB default.
 
 | Path                                  | Controller                | Events                                                                                                                                                                                                                                                                                      |
 | ------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/orders/stream`              | `OrderStreamController`   | One stream per user: `order-fill` (a booked order filled), `alert-fired` (a price alert triggered), `risk-alert` (a held stock's forecast regime turned HIGH)                                                                                                                               |
+| `GET /api/orders/stream`              | `OrderStreamController`   | One stream per user: `order-fill` (a booked order filled), `alert-fired` (one of the user's alerts triggered; carries `observedValue`), `risk-alert` (a held stock's forecast regime turned HIGH)                                                                                           |
 | `GET /api/v1/agent/trace/{sessionId}` | `ResearchAgentController` | Research run trace: `planning`, `plan`, `tool_call`, `observation`, `replan`, `validate`, `awaiting_approval`, `final`, `saving_report`, `complete`, `error`, plus `handoff`, `specialist_start`, `specialist_result`, `verification` from the agent team. Only the run's owner may connect |
 
 ### GraphQL queries (`POST /graphql`)

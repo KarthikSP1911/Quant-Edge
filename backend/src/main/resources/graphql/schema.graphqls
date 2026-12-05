@@ -239,9 +239,15 @@ type ResearchNote {
 
 # --- Price Alerts (n8n integration) ---
 
+# threshold is a price (PRICE_*), a percent move vs previous close (PCT_CHANGE_*, 0.1-50)
+# or an RSI(14) level that must be crossed (RSI_CROSS_*, 1-99).
 enum AlertConditionType {
     PRICE_ABOVE
     PRICE_BELOW
+    PCT_CHANGE_UP
+    PCT_CHANGE_DOWN
+    RSI_CROSS_ABOVE
+    RSI_CROSS_BELOW
 }
 
 enum AlertStatus {

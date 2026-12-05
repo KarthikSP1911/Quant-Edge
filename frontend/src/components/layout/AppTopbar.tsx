@@ -10,6 +10,7 @@ const navLinks = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/companies', label: 'Companies' },
   { href: '/orders', label: 'Orders' },
+  { href: '/alerts', label: 'Alerts' },
   { href: '/research', label: 'Research' },
   { href: '/model', label: 'Risk model' },
   { href: '/wallet', label: 'Wallet' },

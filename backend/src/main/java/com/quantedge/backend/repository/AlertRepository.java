@@ -9,6 +9,7 @@ import com.quantedge.backend.entity.Alert;
 import com.quantedge.backend.entity.Company;
 import com.quantedge.backend.entity.User;
 import com.quantedge.backend.enums.AlertStatus;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -24,6 +25,11 @@ public interface AlertRepository extends JpaRepository<Alert, UUID> {
 
     List<Alert> findByCompanyAndStatus(Company company, AlertStatus status);
 
+    /**
+     * Used by the Kafka alert evaluator, which runs outside any session: user and company are
+     * fetched eagerly so building the cache snapshot doesn't hit a lazy proxy.
+     */
+    @EntityGraph(attributePaths = {"user", "company"})
     List<Alert> findByCompany_SymbolAndStatus(String symbol, AlertStatus status);
 
     /**

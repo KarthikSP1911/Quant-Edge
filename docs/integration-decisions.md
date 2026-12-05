@@ -19,6 +19,11 @@ the walk-forward evaluation, SSE-only risk alerts) are in
   carry anywhere the evaluator can cheaply read it. Not enough evidence of a required richer
   condition set, so I kept the enum to the two conditions actually specified by example ("price
   alerts") rather than speculatively adding more.
+  - _Later (`feature/alerts-ui-and-signals`):_ `PCT_CHANGE_UP/DOWN` and `RSI_CROSS_ABOVE/BELOW`
+    were added once a cheap reference was available. The previous close comes from the quote the
+    price sync already caches, and RSI from cached daily bars (`DailyBarsService`), with the last
+    RSI per symbol in Redis so only a real cross fires. No migration was needed: `threshold`
+    holds the percent or the level.
 - **Evaluator hooks into `stock-prices` via a second, independent Kafka consumer group**
   (`AlertEvaluatorConsumer`), not inside `OrderMatcherConsumer`/`OrderMatcherService`. Using a
   distinct `groupId` (`quantedge-alert-evaluator`) guarantees independent delivery without coupling
@@ -42,7 +47,7 @@ last_fired_at <= :cutoff` returning the affected row count. Correctness never de
 - **Dispatcher is entirely skipped when `N8N_ENABLED=false` or misconfigured** — zero extra DB
   queries, zero HTTP attempts, when disabled.
 - **Payload carries no PII**: only `alertId`, `symbol`, `conditionType`, `threshold`, `price`,
-  `firedAt` — no `userId`, no email. This means n8n has no per-user destination to route to from
+  `observedValue` (the price, % move or RSI that met the condition), `firedAt` — no `userId`, no email. This means n8n has no per-user destination to route to from
   the payload alone — routing is a static workflow-level config instead (see B3).
 - **No per-user notification-preference entity was added** — not asked for, and none of the
   existing schema named one. Flagged as a real scope limitation in the final report.

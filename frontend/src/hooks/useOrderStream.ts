@@ -8,12 +8,14 @@ import { getAccessToken } from '@/lib/auth/tokens'
 import { formatPrice } from '@/lib/utils/format'
 import type { OrderFillEvent } from '@/types/order'
 import type { RiskAlertEvent } from '@/types/risk'
+import type { AlertFiredEvent } from '@/types/alert'
 import { formatVol } from '@/lib/utils/risk'
+import { CONDITIONS, describeFired } from '@/lib/utils/alerts'
 
 const RECONNECT_DELAY_MS = 3000
 
-/** Subscribes to the per-user SSE stream for as long as it's mounted: toasts order fills and ML
- * risk alerts and invalidates the caches they affect. Reconnects on drop with a fixed backoff. */
+/** Subscribes to the per-user SSE stream for as long as it's mounted: toasts order fills, ML
+ * risk alerts and the user's own price/move/RSI alerts, and invalidates the caches they affect. Reconnects on drop with a fixed backoff. */
 export function useOrderStream() {
   const queryClient = useQueryClient()
 
@@ -37,9 +39,19 @@ export function useOrderStream() {
       void queryClient.invalidateQueries({ queryKey: ['risk'] })
     }
 
+    const handleAlertFired = (alert: AlertFiredEvent) => {
+      toast.info(
+        `Alert: ${CONDITIONS[alert.conditionType]?.describe(alert.threshold) ?? alert.symbol}`,
+        {
+          description: describeFired(alert),
+        },
+      )
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] })
+    }
+
     const connect = () => {
       if (stopped || !getAccessToken()) return
-      source = connectOrderStream(handleFill, handleRiskAlert)
+      source = connectOrderStream(handleFill, handleRiskAlert, handleAlertFired)
       if (!source) return
 
       source.onerror = () => {

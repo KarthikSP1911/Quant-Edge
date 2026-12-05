@@ -34,11 +34,19 @@ public class NotificationPayloadFactory {
             AlertConditionType conditionType,
             BigDecimal threshold,
             BigDecimal price,
+            BigDecimal observedValue,
             Instant firedAt) {}
 
-    public String toJson(ActiveAlertSnapshot snapshot, String symbol, BigDecimal price, Instant firedAt) {
+    public String toJson(
+            ActiveAlertSnapshot snapshot, String symbol, BigDecimal price, BigDecimal observedValue, Instant firedAt) {
         AlertNotificationPayload payload = new AlertNotificationPayload(
-                snapshot.alertId(), symbol, snapshot.conditionType(), snapshot.threshold(), price, firedAt);
+                snapshot.alertId(),
+                symbol,
+                snapshot.conditionType(),
+                snapshot.threshold(),
+                price,
+                observedValue,
+                firedAt);
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (Exception ex) {
