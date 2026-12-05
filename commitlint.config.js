@@ -24,6 +24,7 @@ module.exports = {
         'wallet',
         'n8n',
         'neo4j',
+        'multimodal',
         'ml',
       ],
     ],

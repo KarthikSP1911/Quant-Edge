@@ -1,14 +1,17 @@
 package com.quantedge.backend.service;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.quantedge.backend.config.ChatTools;
+import com.quantedge.backend.entity.Attachment;
 import com.quantedge.backend.entity.ChatHistory;
 import com.quantedge.backend.entity.User;
 import com.quantedge.backend.repository.ChatHistoryRepository;
+import com.quantedge.backend.service.multimodal.AttachmentService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -27,26 +30,49 @@ public class ChatService {
     private final ChatHistoryRepository chatHistoryRepository;
     private final ObjectMapper objectMapper;
     private final ChatTools chatTools;
+    private final AttachmentService attachmentService;
 
     public ChatService(
             ChatClient chatClient,
             ChatHistoryRepository chatHistoryRepository,
             ObjectMapper objectMapper,
-            ChatTools chatTools) {
+            ChatTools chatTools,
+            AttachmentService attachmentService) {
         this.chatClient = chatClient;
         this.chatHistoryRepository = chatHistoryRepository;
         this.objectMapper = objectMapper;
         this.chatTools = chatTools;
+        this.attachmentService = attachmentService;
     }
 
     @Transactional
     public com.quantedge.backend.dto.response.ChatResponse chat(User user, String userMessageText) {
+        return chat(user, userMessageText, List.of());
+    }
+
+    /**
+     * One chat turn. Attachments are listed in the user's message so the assistant knows to hand
+     * them to a specialist via its {@code analyzeAttachment} tool; the listing is saved with the
+     * message, so later turns can still refer to the same files.
+     */
+    @Transactional
+    public com.quantedge.backend.dto.response.ChatResponse chat(
+            User user, String userMessageText, List<UUID> attachmentIds) {
+        String content = userMessageText;
+        if (attachmentIds != null && !attachmentIds.isEmpty()) {
+            attachmentService.requireAvailable();
+            List<Attachment> attachments = attachmentService.requireOwned(user, attachmentIds);
+            content = userMessageText + "\n\n"
+                    + attachments.stream()
+                            .map(a -> "[Attached " + a.getKind() + " id=" + a.getId()
+                                    + (a.getOriginalFilename() != null ? " \"" + a.getOriginalFilename() + "\"" : "")
+                                    + "]")
+                            .collect(Collectors.joining("\n"));
+        }
+
         // 1. Create user message (do not save yet)
-        ChatHistory userMessage = ChatHistory.builder()
-                .user(user)
-                .role("USER")
-                .content(userMessageText)
-                .build();
+        ChatHistory userMessage =
+                ChatHistory.builder().user(user).role("USER").content(content).build();
 
         // 2. Fetch history (limit to last 50 messages, reverse for chronological order)
         List<ChatHistory> history = chatHistoryRepository.findTop50ByUserIdOrderByCreatedAtDesc(user.getId());

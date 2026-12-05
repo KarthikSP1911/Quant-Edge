@@ -39,12 +39,19 @@ export function usePendingOrder() {
   })
 }
 
+export interface ChatSendInput {
+  message: string
+  // Uploaded chart/document ids this message refers to; the assistant hands them to a specialist.
+  attachmentIds?: string[]
+}
+
 export function useSendChatMessage() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (message: string) => sendChatMessage(message),
-    onMutate: async (message: string) => {
+    mutationFn: ({ message, attachmentIds }: ChatSendInput) =>
+      sendChatMessage(message, attachmentIds),
+    onMutate: async ({ message }: ChatSendInput) => {
       await queryClient.cancelQueries({ queryKey: CHAT_HISTORY_KEY })
       const previous = queryClient.getQueryData<ChatMessage[]>(CHAT_HISTORY_KEY)
 

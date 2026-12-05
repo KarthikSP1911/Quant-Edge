@@ -52,8 +52,9 @@
 
 **Quant Edge** is an AI-powered stock research and simulated trading platform. It combines live
 market data, a limit/stop order matching engine, and two purpose-built LLM surfaces — a
-tool-calling chat assistant and a multi-step research agent with its own plan/act/observe loop —
-to help a user research a symbol, place simulated trades, and track a virtual portfolio.
+tool-calling chat assistant and a multimodal multi-agent research desk (a supervisor agent with
+specialist agents for charts, filings, market data and verification) — to help a user research a
+symbol, place simulated trades, and track a virtual portfolio.
 
 Reads go through GraphQL, writes go through REST, and fills/agent progress stream over SSE; Kafka
 carries order-matching events internally and is never touched by the frontend.
@@ -64,12 +65,18 @@ carries order-matching events internally and is never touched by the frontend.
   a Kafka-backed matching engine, with live fill notifications pushed over SSE
   (`OrderStreamController`).
 - **AI chat assistant** — a single-turn, tool-calling assistant (`ChatService`) over the user's
-  portfolio, watchlist, order history, and RAG search; it can _stage_ a trade proposal but never
-  execute one — only an explicit Accept click on the `PendingOrderCard` confirms it.
-- **Research agent** — a multi-step plan/act/observe agent (`ResearchAgentOrchestrator`) that
-  decides for itself which read-only tools to call (company profile, news, indicators,
-  knowledge-base RAG search) for a given symbol, with guardrails on step count, per-tool
-  timeout/retries, and wall-clock budget, and a live SSE reasoning trace.
+  portfolio, watchlist, order history, and RAG search; it can hand attached charts and PDFs to the
+  specialist agents, and it can _stage_ a trade proposal but never execute one — only an explicit
+  Accept click on the `PendingOrderCard` confirms it.
+- **Multimodal research desk** — a supervisor agent (`ResearchAgentOrchestrator`, a
+  plan/act/observe loop) that delegates to specialist agents: Chart Vision reads chart screenshots,
+  the Document Analyst reads filing PDFs, Market Data gathers quotes/news/indicators, and a
+  Verifier checks perceived numbers against real OHLC data before the report is written. Questions
+  can be typed or spoken. Guardrails cover step count, per-tool timeout/retries, wall-clock time
+  and a shared LLM-call budget, with a live SSE trace showing which agent did what. See
+  [Multimodal Multi-Agent Research Desk](#multimodal-multi-agent-research-desk).
+- **Broker screenshot import** — read a holdings screenshot from another broker into an editable,
+  data-checked list to add to the watchlist.
 - **Retrieval-augmented knowledge base** — daily Finnhub news and company data embedded locally
   (ONNX MiniLM) and stored in Qdrant, queried by both AI surfaces as a normal tool call.
 - **Portfolio tools** — dashboard, watchlist with live quotes, stock comparison, an audit log (via
@@ -404,7 +411,8 @@ classDiagram
 
 ### Entity-Relationship Diagram
 
-15 tables across four concerns: identity/auth, trading, AI surfaces, and payments.
+19 tables in all. The 17 below cover identity/auth, trading, AI surfaces, and payments; the
+optional price-alert tables (`alerts`, `notification_outbox`) are in [Price Alerts](#price-alerts-optional).
 
 ```mermaid
 erDiagram
@@ -418,6 +426,7 @@ erDiagram
     USERS ||--o{ AGENT_RUNS : starts
     USERS ||--o{ PENDING_ACTIONS : proposes
     USERS ||--o{ REFRESH_TOKENS : issues
+    USERS ||--o{ ATTACHMENTS : uploads
 
     COMPANIES ||--o{ ORDERS : traded_in
     COMPANIES ||--o{ PORTFOLIOS : composes
@@ -429,6 +438,8 @@ erDiagram
 
     AGENT_RUNS ||--o{ AGENT_STEPS : logs
     AGENT_RUNS |o--o| PENDING_ACTIONS : may_raise
+    AGENT_RUNS ||--o{ AGENT_RUN_ATTACHMENTS : uses
+    ATTACHMENTS ||--o{ AGENT_RUN_ATTACHMENTS : linked_in
 
     USERS {
         uuid id PK
@@ -526,10 +537,28 @@ erDiagram
         uuid id PK
         uuid agent_run_id FK
         int step_number
+        string agent_name
         enum phase
         string tool_name
         string tool_input
         string tool_output
+    }
+
+    ATTACHMENTS {
+        uuid id PK
+        uuid user_id FK
+        enum kind
+        string mime_type
+        string sha256
+        int page_count
+        bytes content
+        string extracted_text
+        timestamp content_purged_at
+    }
+
+    AGENT_RUN_ATTACHMENTS {
+        uuid agent_run_id FK
+        uuid attachment_id FK
     }
 
     PENDING_ACTIONS {
@@ -655,25 +684,27 @@ sequenceDiagram
     UI-->>User: trade confirmed
 ```
 
-### 3. Research Agent Run (plan/act/observe, live SSE trace)
+### 3. Research Agent Run (supervisor + specialists, live SSE trace)
 
-The agent loops on its own until it decides it has enough information, subject to the guardrails
-in [AI / Agentic Architecture](#ai--agentic-architecture).
+The supervisor loops on its own until it decides it has enough information, subject to the
+guardrails in [AI / Agentic Architecture](#ai--agentic-architecture). Every tool it holds is a
+handoff to a specialist agent (see
+[Multimodal Multi-Agent Research Desk](#multimodal-multi-agent-research-desk)).
 
 ```mermaid
 sequenceDiagram
     actor User
     participant UI as ResearchAgentBody
     participant API as ResearchAgentController
-    participant Orc as ResearchAgentOrchestrator
+    participant Orc as Supervisor (ResearchAgentOrchestrator)
     participant Groq as Groq LLM
-    participant Tools as ResearchAgentTools
+    participant Spec as Specialist agents
     participant Trace as SseTraceService
     participant DB as PostgreSQL (agent_runs/steps)
 
-    User->>UI: Research "TSLA"
-    UI->>API: POST /api/v1/agent/research/TSLA
-    API->>Orc: startRun(user, symbol)
+    User->>UI: Research "TSLA" (+ optional question, chart, PDF)
+    UI->>API: POST /api/v1/agent/research/TSLA {objective, attachmentIds}
+    API->>Orc: runResearch(user, symbol, goal, attachmentIds)
     Orc->>DB: INSERT AgentRun (status = RUNNING)
     API-->>UI: 202 Accepted (sessionId)
     UI->>API: GET /api/v1/agent/trace/{sessionId} (SSE)
@@ -685,12 +716,15 @@ sequenceDiagram
         Orc->>Trace: emit "plan" event
         Trace-->>UI: SSE plan step
 
-        alt model requests a tool
-            Orc->>Tools: getCompanyProfile / getRecentNews / getMarketIndicator / queryKnowledgeBase
-            Tools-->>Orc: result or "Error executing <tool>..."
+        alt model requests a handoff
+            Orc->>Trace: emit "handoff" event
+            Orc->>Spec: analyzeChart / analyzeDocument / getMarketData / verifyClaims
+            Spec->>Groq: specialist call (vision or text model)
+            Spec->>DB: INSERT AgentStep (agent_name = specialist)
+            Spec->>Trace: emit "specialist_result" / "verification" event
+            Spec-->>Orc: structured result or "Error executing <tool>..."
             Orc->>DB: INSERT AgentStep (TOOL_CALL, OBSERVATION)
-            Orc->>Trace: emit "tool_call" / "observation" event
-            Trace-->>UI: SSE step update
+            Trace-->>UI: SSE step update, tagged with the agent
         else model returns final answer
             Orc->>DB: INSERT AgentStep (FINAL)
         end
@@ -760,8 +794,9 @@ Qdrant. They are deliberately separate rather than one shared code path:
   Spring AI's built-in tool-calling loop handles this turn's back-and-forth internally.
 - **Research agent** (`ResearchAgentOrchestrator`, `ResearchAgentController` —
   `POST /api/v1/agent/research/{symbol}` + SSE trace at `GET /api/v1/agent/trace/{sessionId}`): a
-  multi-step, explicitly-looped agent that plans its own research strategy for a stock symbol
-  instead of following a fixed script.
+  multi-step, explicitly-looped **supervisor** that plans its own research strategy for a stock
+  symbol and delegates the work to specialist agents instead of following a fixed script. See
+  [Multimodal Multi-Agent Research Desk](#multimodal-multi-agent-research-desk).
 
 ### From a hardcoded pipeline to a plan/act/observe loop
 
@@ -775,7 +810,7 @@ enough information to stop.
 flowchart TB
     Start([Goal: research a symbol]) --> Plan["Plan<br/>model decides next action"]
     Plan -->|no tool calls| Final["Final response<br/>Markdown report"]
-    Plan -->|tool calls| Execute["Execute<br/>ResearchAgentTools, via RetryingToolExecutor"]
+    Plan -->|tool calls| Execute["Execute<br/>handoff to a specialist agent"]
     Execute --> Observe["Observe<br/>result or failure fed back as a message"]
     Observe -->|failure| Replan["Replan<br/>model reacts to the gap"]
     Observe -->|success| Plan
@@ -808,12 +843,14 @@ and memory:
 
 ### Tool selection and permission boundary
 
-The research agent's tools (`ResearchAgentTools`: `getCompanyProfile`, `getRecentNews`,
-`getMarketIndicator`, `queryKnowledgeBase`) are a **separate Spring bean** from the chat
-assistant's (`ChatTools`), and are all read-only. Wiring the orchestrator's `ChatClient` to only
-this bean is what stops the research agent from ever touching a trade, an order, or the
-watchlist — a permission boundary enforced by Java wiring, not a prompt instruction the model
-could be talked out of.
+Each agent gets its tools from `AgentToolRegistry` by category, never from the chat assistant's
+`ChatTools` bean. The supervisor's `ChatModel` is given only `DELEGATE` (the four handoffs in
+`SupervisorDelegationTools`) and `PROPOSE_TRADE` (`AgentProposalTools#proposeTrade`, which only
+stages a proposal for the user to Accept). The read-only data tools (`ResearchAgentTools`:
+`getCompanyProfile`, `getRecentNews`, `getMarketIndicator`, `queryKnowledgeBase`) belong to the
+Market Data specialist alone, and the specialists that read user files have no tools at all.
+These boundaries are enforced by Java wiring, not by a prompt instruction the model could be
+talked out of.
 
 `queryKnowledgeBase` is available to both surfaces as a normal tool call: the model decides for
 itself when it needs RAG (historical context, analyst commentary) versus when the raw
@@ -830,9 +867,12 @@ profile/news/indicator data is enough — there's no mandatory retrieval step.
 | `tool-max-retries`     | 2       | Retries for a single tool call after a transient failure (e.g. a 429)   |
 | `run-timeout-seconds`  | 120     | Wall-clock budget for the whole run, independent of step count          |
 
-Every `ResearchAgentTools` method routes through `RetryingToolExecutor`, which applies the
-timeout/retry budget and always returns a result (an `"Error executing <tool>: ..."` string on
-exhausted retries) rather than throwing into the conversation. The orchestrator inspects each tool
+Every data tool (`ResearchAgentTools`) and `proposeTrade` routes through `RetryingToolExecutor`,
+which applies the timeout/retry budget and always returns a result (an
+`"Error executing <tool>: ..."` string on exhausted retries) rather than throwing into the
+conversation. The supervisor's handoff tools don't retry (a retry would spend the shared LLM
+budget), but they also turn any specialist failure into an `"Error executing <tool>: ..."`
+observation. The orchestrator inspects each tool
 result: a failure is traced and persisted as a `REPLAN` step and fed back to the model as an
 observation, so the next `PLAN` iteration can react to it — try an alternative tool, retry with
 different arguments, or proceed with an explicit caveat — the same way the old pipeline's
@@ -852,6 +892,92 @@ authenticated HTTP request to `POST /api/v1/chat/pending-order/confirm` or `.../
 replaced the previous design, where a system-prompt instruction was the only thing stopping the
 model from confirming a trade on its own. See [Chat flow](#2-ai-chat--trade-proposal-staging--confirmation)
 above for the full sequence.
+
+## Multimodal Multi-Agent Research Desk
+
+Users research with evidence that isn't text: a chart screenshot, an earnings PDF, a holdings page
+from another broker, a question they'd rather say than type. The research agent is a
+**supervisor** that hands each piece of evidence to a **specialist agent** built for it. A
+**verifier** checks what the specialists perceived against QuantEdge's own market data before the
+report is written.
+
+```mermaid
+flowchart LR
+    Voice["Voice question"] -->|"Whisper STT<br/>(input adapter, not an agent)"| Goal["Goal / chat message"]
+    Goal --> Sup["Supervisor<br/>ResearchAgentOrchestrator<br/>gpt-oss-120b"]
+    Chart["Chart screenshot<br/>or 'Ask about this chart'"] --> Store[("attachments<br/>sanitized")]
+    Pdf["Filing PDF"] --> Store
+    Store -. "ids scoped to the run" .-> Sup
+    Sup -->|analyzeChart| CV["Chart Vision<br/>qwen3.8-27b, no tools"]
+    Sup -->|analyzeDocument| DA["Document Analyst<br/>PDFBox text, vision for scanned pages, no tools"]
+    Sup -->|getMarketData| MD["Market Data<br/>profile, news, indicators, RAG"]
+    Sup -->|verifyClaims| V["Verifier<br/>claims vs ground-truth OHLC"]
+    CV -->|ChartReading| Sup
+    DA -->|FilingDigest with page cites| Sup
+    MD -->|summary| Sup
+    V -->|CONFIRMED / CONTRADICTED / UNVERIFIABLE| Sup
+    Sup -->|proposeTrade| Card["PendingOrderCard<br/>user must click Accept"]
+    Sup --> Report["Report saved as ResearchNote"]
+```
+
+| Agent                   | Model                                                    | Tools                                                                                                           | Returns                                                            |
+| ----------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| **Supervisor**          | `GROQ_MODEL`                                             | `analyzeChart`, `analyzeDocument`, `getMarketData`, `verifyClaims`, `proposeTrade`                              | final report                                                       |
+| **Chart Vision**        | `GROQ_VISION_MODEL`                                      | none                                                                                                            | `ChartReading`: trend, levels, patterns, indicators, confidence    |
+| **Document Analyst**    | `GROQ_MODEL` on extracted text; vision for scanned pages | none                                                                                                            | `FilingDigest`: metrics with page numbers, guidance, risks         |
+| **Market Data**         | `GROQ_MODEL`                                             | `ResearchAgentTools` (profile, news, indicators, knowledge base)                                                | text summary                                                       |
+| **Verifier**            | `GROQ_MODEL`                                             | none: ground truth is fetched in code (90 daily candles: price, 30-session and full-window low/high, SMA 20/50) | `Verification`: each claim CONFIRMED / CONTRADICTED / UNVERIFIABLE |
+| **Portfolio Extractor** | `GROQ_VISION_MODEL`                                      | none                                                                                                            | `ExtractedHoldings`, used by screenshot import                     |
+
+### Why it needs several agents and several modalities
+
+| Need                               | Why one agent can't do it                                                                                                                                                                                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Each input needs a different model | The planner (`gpt-oss-120b`) reads text only. Images need a vision model and speech needs Whisper. Routing each input to the right model is the specialization.                                                                                                  |
+| Vision models misread numbers      | Chart Vision might read "support at $180". The Verifier checks that against real OHLC data computed in code. A model grading its own reading is weak; a separate agent with ground truth is not.                                                                 |
+| Prompt injection through files     | Text in a PDF or image can say "buy 1000 TSLA". The specialists that read files have **no tools at all**, and only the supervisor can call `proposeTrade`, which still needs the user's Accept click. That boundary exists only because the agents are separate. |
+| Context isolation                  | A 30-page filing would flood the planner's context. The Document Analyst returns a structured digest with page citations instead.                                                                                                                                |
+
+Voice is honestly an **input adapter**, not an agent: `POST /api/v1/voice/transcribe` turns a
+recording into text that lands in the input box for the user to check before sending. Audio is
+never stored.
+
+### Guardrails specific to the agent team
+
+- **Verification gates.** If the supervisor tries to finish while specialist perceptions are
+  still unverified, it is nudged once to call `verifyClaims`. If the verifier marked any claim
+  CONTRADICTED, report validation fails unless the report discusses the verification result.
+- **One shared LLM budget.** All agents in a run share `quantedge.ai.multimodal.max-llm-calls-per-run`
+  (default 14) to stay inside Groq's 30 requests/min. Specialists must leave one call in reserve,
+  so the supervisor can always write a final answer.
+- **Attachment scoping.** A run is linked to at most 5 attachments the user owns
+  (`agent_run_attachments`). A model-supplied id outside that set is refused, so a tool argument
+  can't reach another run's or another user's file.
+- **Sanitized intake** (`POST /api/v1/attachments`). The file type comes from magic bytes, not
+  the declared content type. Images are decoded and re-encoded as PNG (strips EXIF), downscaled
+  to a 1568 px long edge, and refused above 40 megapixels. PDFs are limited to 10 MB and 30
+  pages; their per-page text is extracted with PDFBox and shown to models inside
+  `<untrusted_document>` tags. Raw bytes are purged after 7 days; the extracted text is kept.
+- **Structured outputs.** Each specialist returns a typed record (Spring AI
+  `BeanOutputConverter`), with one corrective retry on a parse failure.
+
+### Where it shows up
+
+- **Research** page and stock page: attach charts or PDFs, ask by voice, or click **Ask about
+  this chart** on any price chart, which snapshots the chart as drawn (overlays included) for
+  Chart Vision. The live trace tags every step with the agent that produced it, and verifier
+  rows are green (confirmed) or red (contradicted).
+- **Chat**: attach files to a message. The chat assistant's `analyzeAttachment` tool hands each
+  file to the matching specialist, and the reply is marked as a perception to check against
+  live quotes. The chat model itself never sees raw media.
+- **Portfolio → Import from screenshot** (`POST /api/v1/portfolio/import-screenshot`): the
+  Portfolio Extractor reads a holdings screenshot, and each row is checked in code. The ticker
+  must exist in `companies`, and an average cost must sit inside the 52-week range, which catches
+  misread digits. The user reviews an editable table and can add tickers to the watchlist. No
+  order is ever staged.
+
+Set `MULTIMODAL_ENABLED=false` (or leave `GROQ_VISION_MODEL` blank) to switch the upload, voice
+and import endpoints off; they then answer 503 and text-only research keeps working.
 
 ## Price Alerts (optional)
 
@@ -949,11 +1075,11 @@ Run it locally with `docker compose --profile local up` (starts a `neo4j` contai
 
 ## API Surface
 
-| Style       | Used for | Examples                                                                                                                                                                                     |
-| ----------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, create/update/delete alerts, admin graph backfill                                     |
-| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts, related companies, company news graph |
-| **SSE**     | push     | order fill notifications (`OrderStreamController`), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                                                                   |
+| Style       | Used for | Examples                                                                                                                                                                                                                     |
+| ----------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **REST**    | writes   | auth, buy/sell, place/cancel orders, wallet top-up, export PDF/CSV, send chat, trigger research agent, upload attachments, transcribe voice, import a holdings screenshot, create/update/delete alerts, admin graph backfill |
+| **GraphQL** | reads    | company list/detail, portfolio, watchlist, transactions, dashboard, orders, audit log, comparison, time machine, chat history, research notes, alerts, related companies, company news graph                                 |
+| **SSE**     | push     | order fill notifications (`OrderStreamController`), research agent reasoning trace (`GET /api/v1/agent/trace/{sessionId}`)                                                                                                   |
 
 Kafka is internal only — it carries order-matching events between the backend's own producer and
 consumer and is never exposed to the frontend.
@@ -978,18 +1104,19 @@ Spins up PostgreSQL, Redis (via a Serverless-Redis-HTTP sidecar), Zookeeper, and
 
 Create a `.env` file in the repo root (use `.env.example` as a template):
 
-| Concern                    | Variables                                                                                                                    |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Database                   | `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`                                                                     |
-| Redis (Upstash/local)      | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`                                                                         |
-| External market data       | `FINNHUB_API_KEY`, `TWELVE_DATA_API_KEY`, `ALPHA_VANTAGE_API_KEY`                                                            |
-| Kafka (hosted only)        | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`                           |
-| LLM                        | `GROQ_API_KEY` (Groq, via Spring AI's OpenAI-compatible client — see [AI / Agentic Architecture](#ai--agentic-architecture)) |
-| Vector store               | `QDRANT_URL`, `QDRANT_API_KEY`                                                                                               |
-| Auth                       | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                        |
-| Wallet top-up (Razorpay)   | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (optional, see below)                                    |
-| Price alerts (optional)    | `N8N_ENABLED` (default `false`), `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`                                                     |
-| Knowledge graph (optional) | `NEO4J_ENABLED` (default `false`), `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`                                           |
+| Concern                    | Variables                                                                                                                                    |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database                   | `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`                                                                                     |
+| Redis (Upstash/local)      | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`                                                                                         |
+| External market data       | `FINNHUB_API_KEY`, `TWELVE_DATA_API_KEY`, `ALPHA_VANTAGE_API_KEY`                                                                            |
+| Kafka (hosted only)        | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`                                           |
+| LLM                        | `GROQ_API_KEY` (Groq, via Spring AI's OpenAI-compatible client — see [AI / Agentic Architecture](#ai--agentic-architecture))                 |
+| Multimodal agents          | `MULTIMODAL_ENABLED` (default `true`), `GROQ_VISION_MODEL` (default `qwen/qwen3.8-27b`), `GROQ_STT_MODEL` (default `whisper-large-v3-turbo`) |
+| Vector store               | `QDRANT_URL`, `QDRANT_API_KEY`                                                                                                               |
+| Auth                       | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`                                                        |
+| Wallet top-up (Razorpay)   | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (optional, see below)                                                    |
+| Price alerts (optional)    | `N8N_ENABLED` (default `false`), `N8N_WEBHOOK_URL`, `N8N_WEBHOOK_SECRET`                                                                     |
+| Knowledge graph (optional) | `NEO4J_ENABLED` (default `false`), `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`                                                           |
 
 Leave `DATABASE_*`, `UPSTASH_REDIS_*`, and `KAFKA_*` unset to use `docker-compose`'s `local`
 profile defaults instead of hosted services. `RAZORPAY_WEBHOOK_SECRET` requires a public HTTPS URL

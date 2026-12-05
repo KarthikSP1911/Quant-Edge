@@ -188,6 +188,14 @@
 			<version>5.9</version>
 		</dependency>
 
+		<!-- Multimodal agents: PDF text extraction, plus rendering scanned pages to images for
+		     the vision model (spring-ai-pdf-document-reader wraps PDFBox but cannot render). -->
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+			<version>3.0.8</version>
+		</dependency>
+
 		<!-- Wallet top-up: Razorpay Checkout (Test Mode, one-time payment) -->
 		<dependency>
 			<groupId>com.razorpay</groupId>

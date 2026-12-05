@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import ChatMarkdown from '@/components/chat/ChatMarkdown'
 import PendingOrderCard from '@/components/chat/PendingOrderCard'
+import AttachButton from '@/components/multimodal/AttachButton'
+import AttachmentChips from '@/components/multimodal/AttachmentChips'
+import VoiceButton from '@/components/multimodal/VoiceButton'
+import { useAttachmentUploads } from '@/hooks/useAttachmentUploads'
+import { splitAttachmentMarkers } from '@/lib/attachmentMarkers'
 import {
   useCancelPendingOrder,
   useChatHistory,
@@ -43,6 +48,28 @@ function ChatError({ onRetry }: { onRetry: () => void }) {
   )
 }
 
+function UserMessageContent({ content }: { content: string }) {
+  const { text, markers } = splitAttachmentMarkers(content)
+  return (
+    <>
+      <span className="whitespace-pre-wrap">{text}</span>
+      {markers.length > 0 && (
+        <span className="mt-1.5 flex flex-wrap gap-1.5">
+          {markers.map((m) => (
+            <span
+              key={m.id}
+              className="rounded-full bg-white/20 px-2 py-0.5 text-xs"
+              title={m.kind === 'DOCUMENT' ? 'Attached PDF' : 'Attached image'}
+            >
+              {m.kind === 'DOCUMENT' ? 'PDF' : 'Chart'} · {m.filename ?? 'screenshot'}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  )
+}
+
 export default function ChatBody() {
   const { data: rawMessages, isPending, isError, refetch } = useChatHistory()
   const messages = rawMessages
@@ -53,6 +80,8 @@ export default function ChatBody() {
   const confirmOrder = useConfirmPendingOrder()
   const cancelOrder = useCancelPendingOrder()
   const [input, setInput] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const uploads = useAttachmentUploads()
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -62,9 +91,11 @@ export default function ChatBody() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     const trimmed = input.trim()
-    if (!trimmed || sendMessage.isPending) return
+    if (!trimmed || sendMessage.isPending || uploads.uploading) return
+    const attachmentIds = uploads.attachments.map((a) => a.id)
     setInput('')
-    sendMessage.mutate(trimmed)
+    uploads.clear()
+    sendMessage.mutate({ message: trimmed, attachmentIds })
   }
 
   return (
@@ -99,7 +130,7 @@ export default function ChatBody() {
                   }`}
                 >
                   {message.role === 'USER' ? (
-                    <span className="whitespace-pre-wrap">{message.content}</span>
+                    <UserMessageContent content={message.content} />
                   ) : (
                     <ChatMarkdown content={message.content} />
                   )}
@@ -133,22 +164,51 @@ export default function ChatBody() {
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="flex shrink-0 items-center gap-2">
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about your portfolio, a stock, or place a trade..."
-              disabled={sendMessage.isPending}
-              className="flex-1 rounded-md border border-[var(--color-border)] bg-white px-4 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:outline-none disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || sendMessage.isPending}
-              className="rounded-md bg-[var(--color-accent-blue)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Send
-            </button>
+          <form
+            onSubmit={handleSubmit}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes('Files')) {
+                e.preventDefault()
+                setDragging(true)
+              }
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragging(false)
+              if (e.dataTransfer.files.length > 0) void uploads.addFiles(e.dataTransfer.files)
+            }}
+            className={`flex shrink-0 flex-col gap-2 rounded-md ${
+              dragging ? 'outline-2 outline-dashed outline-[var(--color-accent-blue)]' : ''
+            }`}
+          >
+            <AttachmentChips attachments={uploads.attachments} onRemove={uploads.remove} />
+            <div className="flex items-center gap-2">
+              <AttachButton
+                onFiles={(files) => void uploads.addFiles(files)}
+                disabled={sendMessage.isPending}
+                uploading={uploads.uploading}
+              />
+              <VoiceButton
+                onTranscript={(text) => setInput((prev) => (prev ? `${prev} ${text}` : text))}
+                disabled={sendMessage.isPending}
+              />
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask about your portfolio, a stock, a chart or a filing..."
+                disabled={sendMessage.isPending}
+                className="flex-1 rounded-md border border-[var(--color-border)] bg-white px-4 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:outline-none disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={!input.trim() || sendMessage.isPending || uploads.uploading}
+                className="rounded-md bg-[var(--color-accent-blue)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Send
+              </button>
+            </div>
           </form>
         </>
       )}

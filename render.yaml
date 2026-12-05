@@ -36,6 +36,13 @@ services:
         value: classpath:aiven-ca.pem
       - key: GROQ_API_KEY
         sync: false
+      # Multimodal agents (same Groq key). See docs/integration-decisions.md Part C.
+      - key: MULTIMODAL_ENABLED
+        value: "true"
+      - key: GROQ_VISION_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GROQ_STT_MODEL
+        value: whisper-large-v3-turbo
       - key: FINNHUB_API_KEY
         sync: false
       - key: TWELVE_DATA_API_KEY

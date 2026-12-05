@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import {
   CandlestickSeries,
   ColorType,
@@ -12,6 +13,8 @@ import {
 } from 'lightweight-charts'
 import type { Candle } from '@/types/stock'
 import { computeBollingerBands } from '@/lib/utils/indicators'
+import { uploadAttachment } from '@/lib/api/multimodal'
+import ResearchAgentPanel from '@/components/stocks/ResearchAgentPanel'
 
 export interface ChartOverlays {
   bollinger: boolean
@@ -24,10 +27,16 @@ function toTime(isoString: string): UTCTimestamp {
 export default function PriceChart({
   candles,
   overlays,
+  symbol,
 }: {
   candles: Candle[]
   overlays: ChartOverlays
+  // When set, shows "Ask about this chart", which sends a snapshot of the chart as drawn
+  // (including overlays) to the Chart Vision specialist.
+  symbol?: string
 }) {
+  const [capturing, setCapturing] = useState(false)
+  const [chartRun, setChartRun] = useState<{ attachmentId: string; key: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
@@ -134,5 +143,45 @@ export default function PriceChart({
     })
   }, [candles, overlays.bollinger])
 
-  return <div ref={containerRef} className="w-full" />
+  const askAboutChart = async () => {
+    const chart = chartRef.current
+    if (!chart || !symbol) return
+    setCapturing(true)
+    try {
+      const canvas = chart.takeScreenshot()
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+      if (!blob) throw new Error('Could not capture the chart.')
+      const attachment = await uploadAttachment(blob, 'CHART_IMAGE', `${symbol}-chart.png`)
+      setChartRun((prev) => ({ attachmentId: attachment.id, key: (prev?.key ?? 0) + 1 }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not capture the chart.')
+    } finally {
+      setCapturing(false)
+    }
+  }
+
+  return (
+    <div className="relative w-full">
+      <div ref={containerRef} className="w-full" />
+      {symbol && (
+        <button
+          type="button"
+          onClick={() => void askAboutChart()}
+          disabled={capturing || candles.length === 0}
+          className="absolute left-2 top-2 z-10 rounded-md border border-[var(--color-border)] bg-white/90 px-2.5 py-1 text-xs font-medium text-[var(--color-accent-blue)] shadow-sm transition-colors hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {capturing ? 'Capturing...' : 'Ask about this chart'}
+        </button>
+      )}
+      {symbol && chartRun && (
+        <ResearchAgentPanel
+          key={chartRun.key}
+          symbol={symbol}
+          objective={`Read the attached ${symbol} chart (trend, key levels, patterns), verify what it shows against market data, and say what it means for ${symbol} now.`}
+          attachmentIds={[chartRun.attachmentId]}
+          onClose={() => setChartRun(null)}
+        />
+      )}
+    </div>
+  )
 }
