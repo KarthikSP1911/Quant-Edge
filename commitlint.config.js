@@ -24,6 +24,7 @@ module.exports = {
         'wallet',
         'n8n',
         'neo4j',
+        'ml',
       ],
     ],
     'header-max-length': [2, 'always', 72],
