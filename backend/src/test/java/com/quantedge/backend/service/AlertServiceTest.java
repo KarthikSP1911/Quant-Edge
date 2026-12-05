@@ -18,6 +18,7 @@ import com.quantedge.backend.enums.AlertStatus;
 import com.quantedge.backend.exception.AlertLimitExceededException;
 import com.quantedge.backend.exception.AlertNotFoundException;
 import com.quantedge.backend.exception.CompanyNotFoundException;
+import com.quantedge.backend.exception.InvalidAlertRequestException;
 import com.quantedge.backend.mapper.AlertMapper;
 import com.quantedge.backend.mapper.CompanyMapper;
 import com.quantedge.backend.repository.AlertRepository;
@@ -118,5 +119,62 @@ class AlertServiceTest {
 
         verify(alertRepository).delete(alert);
         verify(activeAlertsCache).evict("AAPL");
+    }
+
+    private CreateAlertRequest request(AlertConditionType type, String threshold) {
+        return CreateAlertRequest.builder()
+                .symbol("AAPL")
+                .conditionType(type)
+                .threshold(new BigDecimal(threshold))
+                .build();
+    }
+
+    @Test
+    void createRejectsOutOfRangeSignalThresholds() {
+        assertThatThrownBy(() -> alertService.create(user, request(AlertConditionType.PCT_CHANGE_UP, "0.05")))
+                .isInstanceOf(InvalidAlertRequestException.class);
+        assertThatThrownBy(() -> alertService.create(user, request(AlertConditionType.PCT_CHANGE_DOWN, "60")))
+                .isInstanceOf(InvalidAlertRequestException.class);
+        assertThatThrownBy(() -> alertService.create(user, request(AlertConditionType.RSI_CROSS_ABOVE, "100")))
+                .isInstanceOf(InvalidAlertRequestException.class);
+        verifyNoInteractions(companyRepository);
+        verify(alertRepository, never()).save(any());
+    }
+
+    @Test
+    void createAcceptsSignalThresholdsInRange() {
+        when(companyRepository.findBySymbol("AAPL")).thenReturn(Optional.of(apple));
+        when(alertRepository.save(any(Alert.class))).thenAnswer(inv -> {
+            Alert saved = inv.getArgument(0);
+            saved.setId(UUID.randomUUID());
+            saved.setCreatedAt(java.time.Instant.now());
+            return saved;
+        });
+
+        alertService.create(user, request(AlertConditionType.RSI_CROSS_BELOW, "30"));
+        alertService.create(user, request(AlertConditionType.PCT_CHANGE_UP, "2.5"));
+
+        verify(alertRepository, times(2)).save(any(Alert.class));
+    }
+
+    @Test
+    void updateValidatesTheEffectiveTypeAndThreshold() {
+        UUID alertId = UUID.randomUUID();
+        Alert existing = Alert.builder()
+                .id(alertId)
+                .user(user)
+                .company(apple)
+                .conditionType(AlertConditionType.PRICE_ABOVE)
+                .threshold(new BigDecimal("250"))
+                .build();
+        when(alertRepository.findByIdAndUser(alertId, user)).thenReturn(Optional.of(existing));
+        UpdateAlertRequest switchToRsi = UpdateAlertRequest.builder()
+                .conditionType(AlertConditionType.RSI_CROSS_ABOVE)
+                .build();
+
+        // A 250 price threshold isn't a valid RSI level, so switching type alone is rejected.
+        assertThatThrownBy(() -> alertService.update(user, alertId, switchToRsi))
+                .isInstanceOf(InvalidAlertRequestException.class);
+        verify(alertRepository, never()).save(any());
     }
 }
