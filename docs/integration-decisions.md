@@ -1,4 +1,4 @@
-# Integration decisions: n8n price alerts and Neo4j knowledge graph
+# Integration decisions: n8n price alerts, Neo4j knowledge graph, multimodal agents
 
 Decisions made while implementing both integrations, with alternatives considered and why. Both
 sit behind feature flags (`N8N_ENABLED`, `NEO4J_ENABLED`), default off, and fail safe: nothing
@@ -128,3 +128,28 @@ last_fired_at <= :cutoff` returning the affected row count. Correctness never de
   environment.
 - **`GraphBackfillServiceTest` and the app's full context-load test both passed** with
   `NEO4J_ENABLED` unset, confirming the app starts with every `GraphConfig` bean conditional.
+
+## Part C: Multimodal multi-agent research desk
+
+### C0 — Verified before building (2026-12-05)
+
+Every claim below was checked against the live Groq API with this project's key, not taken from
+third-party docs (several of which still list retired models).
+
+- **Live model list (`GET /openai/v1/models`)** returned `openai/gpt-oss-120b`, `openai/gpt-oss-20b`,
+  `qwen/qwen3.8-27b`, `whisper-large-v3-turbo`, `whisper-large-v3`, `allam-2-7b`, two
+  `llama-prompt-guard-2` models, `openai/gpt-oss-safeguard-20b` and two `orpheus` TTS models.
+  **No Llama 4 / Llama 3.2-vision model is served any more**, so the vision default is
+  `qwen/qwen3.8-27b`. It stays an env var (`GROQ_VISION_MODEL`) because Groq rotates preview
+  models.
+- **Vision works over the OpenAI-compatible chat endpoint.** A 200x100 PNG sent as a base64
+  `image_url` content part to `qwen/qwen3.8-27b` was described correctly (a red line rising
+  left to right). That image cost ~790 prompt tokens in total, which is why images are
+  downscaled before sending and why each run has an LLM call budget.
+- **Speech-to-text works.** `POST /openai/v1/audio/transcriptions` with
+  `model=whisper-large-v3-turbo` returned HTTP 200 with JSON `{"text": ...}` for a 1-second WAV.
+- **Spring AI 2.0 ships `OpenAiAudioTranscriptionModel`** (built on the `openai-java` client
+  already on the classpath), so voice needs no new dependency.
+- **Not verified:** Groq's exact base64 image size limit for `qwen/qwen3.8-27b`. The docs say
+  base64 input has a lower limit than URL input; images are re-encoded to a 1568 px long edge,
+  which stays well under any limit we found documented.
