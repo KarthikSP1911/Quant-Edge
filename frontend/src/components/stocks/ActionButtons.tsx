@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import OrderTicket from '@/components/trade/OrderTicket'
+import CreateAlertDialog from '@/components/alerts/CreateAlertDialog'
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlist } from '@/hooks/useWatchlist'
 import type { OrderSide } from '@/types/order'
 import ResearchAgentPanel from './ResearchAgentPanel'
@@ -9,6 +10,7 @@ import ResearchAgentPanel from './ResearchAgentPanel'
 export default function ActionButtons({ symbol, price }: { symbol: string; price: number }) {
   const [tradeSide, setTradeSide] = useState<OrderSide | null>(null)
   const [showResearch, setShowResearch] = useState(false)
+  const [showAlert, setShowAlert] = useState(false)
 
   const { data: watchlist } = useWatchlist()
   const addMutation = useAddToWatchlist()
@@ -60,6 +62,17 @@ export default function ActionButtons({ symbol, price }: { symbol: string; price
       >
         Research this stock
       </button>
+      <button
+        type="button"
+        onClick={() => setShowAlert(true)}
+        className="rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)]"
+      >
+        🔔 Set alert
+      </button>
+
+      {showAlert && (
+        <CreateAlertDialog symbol={symbol} price={price} onClose={() => setShowAlert(false)} />
+      )}
 
       {showResearch && (
         <ResearchAgentPanel symbol={symbol} onClose={() => setShowResearch(false)} />
