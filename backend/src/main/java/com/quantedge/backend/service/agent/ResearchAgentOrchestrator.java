@@ -416,7 +416,8 @@ public class ResearchAgentOrchestrator {
                             sendTrace(
                                     sessionId,
                                     "replan",
-                                    toolResponse.name() + " -> " + truncate(toolResponse.responseData()));
+                                    toolResponse.name() + " -> "
+                                            + AgentTraceRecorder.preview(toolResponse.responseData()));
                             persistStep(
                                     run,
                                     step,
@@ -431,7 +432,7 @@ public class ResearchAgentOrchestrator {
                         sendTrace(
                                 sessionId,
                                 "observation",
-                                toolResponse.name() + " -> " + truncate(toolResponse.responseData()));
+                                toolResponse.name() + " -> " + AgentTraceRecorder.preview(toolResponse.responseData()));
                         persistStep(
                                 run,
                                 step,

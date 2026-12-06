@@ -123,7 +123,7 @@ public class MarketDataAgent {
                             ctx,
                             failed ? "replan" : "observation",
                             NAME,
-                            r.name() + " -> " + truncate(r.responseData()));
+                            r.name() + " -> " + AgentTraceRecorder.preview(r.responseData()));
                 }
             }
         }
@@ -148,14 +148,7 @@ public class MarketDataAgent {
 
     private String finish(AgentRunContext ctx, String task, String summary) {
         String text = summary == null || summary.isBlank() ? "No market data could be gathered." : summary.strip();
-        recorder.trace(ctx, "specialist_result", NAME, truncate(text));
+        recorder.trace(ctx, "specialist_result", NAME, AgentTraceRecorder.preview(text));
         return text;
-    }
-
-    private static String truncate(String value) {
-        if (value == null) {
-            return "null";
-        }
-        return value.length() > 300 ? value.substring(0, 300) + "..." : value;
     }
 }

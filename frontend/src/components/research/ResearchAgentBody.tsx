@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import ChatMarkdown from '@/components/chat/ChatMarkdown'
 import PendingOrderCard from '@/components/chat/PendingOrderCard'
 import { triggerResearch } from '@/lib/api/research'
 import { createSseConnection } from '@/lib/sse/client'
@@ -78,6 +79,72 @@ function AgentChip({ agent }: { agent: string }) {
       {AGENT_LABELS[agent] ?? agent.replace(/_/g, ' ')}
     </span>
   )
+}
+
+// Steps whose message is the model's own prose (often markdown: bold, lists, tables).
+const PROSE_STEPS = new Set(['plan', 'final', 'specialist_result', 'awaiting_approval'])
+// Steps shaped "toolName -> output" (observations) or "toolName(args)" (tool calls).
+const TOOL_OUTPUT_STEPS = new Set(['observation', 'replan'])
+
+function looksLikeJson(text: string) {
+  const t = text.trimStart()
+  return t.startsWith('{') || t.startsWith('[')
+}
+
+function JsonPreview({ text }: { text: string }) {
+  return (
+    <pre className="mt-1 max-h-40 overflow-auto rounded-md bg-[var(--color-sidebar-hover)] p-2 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-[var(--color-text-secondary)]">
+      {text}
+    </pre>
+  )
+}
+
+function ToolName({ name }: { name: string }) {
+  return (
+    <code className="rounded bg-[var(--color-sidebar-hover)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-text-primary)]">
+      {name}
+    </code>
+  )
+}
+
+function TraceMessage({ step, message }: { step: string; message: string }) {
+  if (PROSE_STEPS.has(step)) {
+    return (
+      <div className="mt-0.5 text-sm text-[var(--color-text-primary)]">
+        <ChatMarkdown content={message} />
+      </div>
+    )
+  }
+  if (TOOL_OUTPUT_STEPS.has(step)) {
+    const arrow = message.indexOf(' -> ')
+    if (arrow > 0) {
+      const output = message.slice(arrow + 4)
+      return (
+        <div className="mt-0.5 text-sm text-[var(--color-text-primary)]">
+          <ToolName name={message.slice(0, arrow)} />
+          {looksLikeJson(output) ? (
+            <JsonPreview text={output} />
+          ) : (
+            <div className="mt-1 border-l-2 border-[var(--color-border)] pl-3">
+              <ChatMarkdown content={output} />
+            </div>
+          )}
+        </div>
+      )
+    }
+  }
+  if (step === 'tool_call') {
+    const paren = message.indexOf('(')
+    if (paren > 0 && message.endsWith(')')) {
+      return (
+        <div className="mt-0.5 text-sm">
+          <ToolName name={message.slice(0, paren)} />
+          <JsonPreview text={message.slice(paren + 1, -1)} />
+        </div>
+      )
+    }
+  }
+  return null
 }
 
 function stepStyle(step: string) {
@@ -177,11 +244,7 @@ export default function ResearchAgentBody({
                   {label}
                   {trace.agent && <AgentChip agent={trace.agent} />}
                 </span>
-                {trace.step === 'final' ? (
-                  <span className="block whitespace-pre-wrap text-sm text-[var(--color-text-primary)]">
-                    {trace.message}
-                  </span>
-                ) : (
+                {(tone === null && <TraceMessage step={trace.step} message={trace.message} />) || (
                   <span
                     className={`break-words text-sm ${tone?.textClass ?? 'text-[var(--color-text-primary)]'}`}
                   >
