@@ -12,6 +12,9 @@ import {
   thresholdError,
 } from '@/lib/utils/alerts'
 import type { AlertConditionType } from '@/types/alert'
+import { X } from 'lucide-react'
+import Modal from '@/components/ui/Modal'
+import { DialogTitle } from '@/components/ui/dialog'
 
 interface CreateAlertDialogProps {
   onClose: () => void
@@ -22,7 +25,7 @@ interface CreateAlertDialogProps {
 }
 
 const fieldClass =
-  'w-full rounded-md border border-[var(--color-border)] bg-white px-3 py-2 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none disabled:bg-[var(--color-sidebar-hover)]'
+  'w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)] px-3 py-2 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none disabled:bg-[var(--color-sidebar-hover)]'
 
 export default function CreateAlertDialog({ onClose, symbol, price }: CreateAlertDialogProps) {
   const { data: companies } = useCompanies()
@@ -68,33 +71,19 @@ export default function CreateAlertDialog({ onClose, symbol, price }: CreateAler
   const groups = Array.from(new Set(CONDITION_TYPES.map((t) => CONDITIONS[t].group)))
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-alert-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <form
-        onSubmit={submit}
-        className="flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-[var(--color-border)] bg-white shadow-2xl"
-      >
+    <Modal onClose={onClose} className="sm:max-w-md">
+      <form onSubmit={submit} className="flex flex-col">
         <div className="flex items-center justify-between border-b border-[var(--color-border)] p-4">
-          <h2
-            id="create-alert-title"
-            className="text-lg font-semibold text-[var(--color-text-primary)]"
-          >
+          <DialogTitle className="text-lg font-semibold text-[var(--color-text-primary)]">
             New alert
-          </h2>
+          </DialogTitle>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
             className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-text-primary)]"
           >
-            ✕
+            <X className="size-4" />
           </button>
         </div>
 
@@ -199,6 +188,6 @@ export default function CreateAlertDialog({ onClose, symbol, price }: CreateAler
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   )
 }

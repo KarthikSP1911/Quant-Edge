@@ -9,6 +9,8 @@ import { usePortfolio } from '@/hooks/usePortfolio'
 import { useTradeOrder } from '@/hooks/useTradeOrder'
 import { formatPrice } from '@/lib/utils/format'
 import type { OrderSide, OrderType } from '@/types/order'
+import Modal from '@/components/ui/Modal'
+import { DialogTitle } from '@/components/ui/dialog'
 
 const orderTypes: { value: OrderType; label: string }[] = [
   { value: 'MARKET', label: 'Market' },
@@ -106,7 +108,7 @@ export default function OrderTicket({
   if (marketMutation.isSuccess) {
     const result = marketMutation.data
     return (
-      <ModalShell onClose={onClose}>
+      <ModalShell onClose={onClose} title="Order filled">
         <p className="text-sm font-semibold text-[var(--color-profit)]">Order filled</p>
         <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
           {isBuy ? 'Bought' : 'Sold'} {result.quantity} {result.quantity === 1 ? 'share' : 'shares'}{' '}
@@ -127,7 +129,7 @@ export default function OrderTicket({
   if (limitMutation.isSuccess) {
     const result = limitMutation.data
     return (
-      <ModalShell onClose={onClose}>
+      <ModalShell onClose={onClose} title="Order placed">
         <p className="text-sm font-semibold text-[var(--color-profit)]">Order placed</p>
         <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
           {isBuy ? 'Buy' : 'Sell'} {result.quantity} {result.quantity === 1 ? 'share' : 'shares'} of{' '}
@@ -145,7 +147,7 @@ export default function OrderTicket({
   }
 
   return (
-    <ModalShell onClose={onClose}>
+    <ModalShell onClose={onClose} title={`${isBuy ? 'Buy' : 'Sell'} ${symbol}`}>
       <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
         {isBuy ? 'Buy' : 'Sell'} {symbol}
       </h2>
@@ -293,20 +295,19 @@ export default function OrderTicket({
   )
 }
 
-function ModalShell({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+function ModalShell({
+  children,
+  onClose,
+  title,
+}: {
+  children: React.ReactNode
+  onClose: () => void
+  title: string
+}) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-xl border border-[var(--color-border)] bg-white p-6 shadow-2xl"
-      >
-        {children}
-      </div>
-    </div>
+    <Modal onClose={onClose} className="p-6 sm:max-w-sm">
+      <DialogTitle className="sr-only">{title}</DialogTitle>
+      {children}
+    </Modal>
   )
 }
