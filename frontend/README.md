@@ -1,6 +1,6 @@
 # QuantEdge frontend
 
-The Next.js 16 (App Router) UI for QuantEdge: TypeScript, Tailwind CSS 4, TanStack
+The Next.js 16 (App Router) UI for QuantEdge: TypeScript, Tailwind CSS 4, shadcn/ui, TanStack
 React Query and TradingView Lightweight Charts. It is almost entirely client components that talk
 to the Spring Boot backend over GraphQL (reads), REST (writes) and SSE (push). The project
 overview, architecture and API rules are in the [root README](../README.md).
@@ -22,6 +22,22 @@ npm run dev        # http://localhost:3000, Turbopack; expects the backend on :8
 
 The pre-push hook runs `lint` and `typecheck`; the pre-commit hook runs ESLint and Prettier
 (`.prettierrc.json`) on staged files.
+
+## UI kit and layout
+
+- **Components:** shadcn/ui (`components.json`, style new-york) in `src/components/ui/`, built on
+  Radix. `cn()` lives in `src/lib/cn.ts` because `src/lib/utils/` is a folder. Add more with
+  `npx shadcn@latest add <name>`. `Modal.tsx` wraps the Dialog for show-on-mount modals.
+- **Theme:** next-themes toggles a `dark` class on `<html>` (light by default, or follow the OS).
+  `src/styles/globals.css` defines the brand `--color-*` variables for both themes and maps
+  shadcn's tokens onto them. Charts get their colours from `useChartPalette()` in
+  `src/lib/chartTheme.ts`, since lightweight-charts draws on a canvas.
+- **Shell:** `app/(app)/layout.tsx` is a collapsible sidebar (`AppSidebar`, a sheet on phones,
+  Ctrl/Cmd+B to toggle) with pages grouped in `components/layout/navigation.ts`, and a header
+  (`AppTopbar`) with a back control on nested pages, the theme menu and the Ctrl/Cmd+K command
+  palette (`CommandPalette`: pages, stocks, actions). The account menu is in the sidebar footer.
+- **Motion:** `app/(app)/template.tsx` fades each page in; `AnimatedNumber` counts dashboard
+  balances. `MotionConfig reducedMotion="user"` honours the OS setting.
 
 ## Environment variables
 
@@ -76,13 +92,13 @@ Pages under `(app)` share the signed-in layout; `(auth)` holds the sign-in pages
 | `lib/auth/`     | Access token handling and refresh                                                                                             |
 | `lib/razorpay/` | Checkout.js loader                                                                                                            |
 | `types/`        | Shared TypeScript types                                                                                                       |
-| `styles/`       | Global styles                                                                                                                 |
+| `styles/`       | Global styles and the light/dark theme tokens                                                                                 |
 
 ## Conventions
 
 - Reads use GraphQL, writes use REST and live updates use SSE. Never add a REST read where a
   GraphQL query belongs.
-- Design tokens (Inter, light theme, accent `#2563EB`, profit `#16A34A`, loss `#DC2626`) are listed
-  in the root [CLAUDE.md](../CLAUDE.md).
+- Design tokens (Inter, accent `#2563EB`, profit `#16A34A`, loss `#DC2626`) are listed in the root
+  [CLAUDE.md](../CLAUDE.md). Use the `--color-*` variables, not raw hex, so light and dark both work.
 - This Next.js version differs from older releases. `CLAUDE.md` in this folder points coding agents
   at the bundled docs in `node_modules/next/dist/docs/`.

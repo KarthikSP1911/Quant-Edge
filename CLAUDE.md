@@ -9,7 +9,7 @@ Building from scratch. No existing codebase to migrate or reference.
 ## Tech Stack
 
 - **Backend:** Spring Boot 4.x (`backend/pom.xml` pins the parent), Java 21, Maven
-- **Frontend:** Next.js 16 App Router, React 19, TypeScript, Tailwind. shadcn/ui is the planned component kit, but none is installed yet; components are hand-built
+- **Frontend:** Next.js 16 App Router, React 19, TypeScript, Tailwind 4, shadcn/ui (new-york, Radix primitives in `frontend/src/components/ui/`, `cn` in `@/lib/cn`), lucide-react icons, cmdk palette, next-themes light/dark, framer-motion
 - **DB:** PostgreSQL 16 (Neon hosted, `postgres:16-alpine` locally) with Flyway migrations
 - **Cache:** Redis 7, always spoken to over Upstash's REST protocol (`redis-http` shim locally)
 - **Messaging:** Apache Kafka — Aiven (SASL_SSL) hosted; the local compose stack runs Bitnami Kafka with ZooKeeper (`local` profile)
@@ -60,7 +60,7 @@ A Neo4j knowledge graph (Company/Sector/NewsArticle/ResearchNote nodes) is an op
 ## Branding / Design Tokens
 
 ```
-Font: Inter (400, 500, 600) | Theme: light
+Font: Inter (400, 500, 600) | Theme: light (default) + dark
 Page bg        #F8FAFC
 Card bg        #FFFFFF
 Sidebar/hover  #F1F5F9
@@ -76,6 +76,11 @@ Warning        #F59E0B
 ```
 
 Logo: "Quant" in #0F172A + "Edge" in #2563EB. No tagline under the logo.
+
+These are the light values of the `--color-*` variables in `frontend/src/styles/globals.css`; `.dark`
+redefines them, and shadcn's token names (`background`, `primary`, `muted`, `sidebar`, ...) map
+onto them. Style with the variables, never raw hex, so both themes work. lightweight-charts can't
+read CSS variables, so charts take their colours from `useChartPalette()` (`src/lib/chartTheme.ts`).
 
 ## Build Phases
 

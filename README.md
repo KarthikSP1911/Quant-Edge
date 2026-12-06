@@ -128,7 +128,7 @@ Kafka carries order-matching events internally and is never touched by the front
   </tr>
   <tr><td><b>Frontend Framework</b></td><td>Next.js 16 (App Router / Turbopack), React 19</td></tr>
   <tr><td><b>Frontend Language</b></td><td>TypeScript</td></tr>
-  <tr><td><b>CSS</b></td><td>Tailwind CSS 4 (hand-built components)</td></tr>
+  <tr><td><b>CSS / UI kit</b></td><td>Tailwind CSS 4, shadcn/ui (Radix), lucide icons, cmdk command palette, next-themes light/dark</td></tr>
   <tr><td><b>Charts</b></td><td>TradingView Lightweight Charts</td></tr>
   <tr><td><b>State Management</b></td><td>React Query (TanStack)</td></tr>
   <tr><td><b>Animations</b></td><td>Framer Motion</td></tr>

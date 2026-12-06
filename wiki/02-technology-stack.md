@@ -19,7 +19,7 @@ Versions come from `backend/pom.xml`, `frontend/package.json`, `ml/requirements.
 | **EventSource (browser API)**    | Push         | SSE client in `src/lib/sse/`                                                                     | Native, one-way server push, auto-reconnect                         | WebSocket                        |
 | **ESLint + Prettier**            | Tooling      | Lint/format (`eslint.config.mjs`, `.prettierrc.json`)                                            | Consistent code                                                     | Biome                            |
 
-> `shadcn/ui` is **not** installed – components are hand-built with Tailwind (CLAUDE.md now says shadcn is only planned). Don't claim it.
+> `shadcn/ui` (Radix primitives) is installed in `frontend/src/components/ui/`, with lucide icons, a cmdk command palette (Ctrl/Cmd+K) and next-themes light/dark mode. Older custom components still use Tailwind directly with the `--color-*` tokens.
 
 ## Backend
 
