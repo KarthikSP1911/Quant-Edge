@@ -30,7 +30,7 @@ export default function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border">
+      <SidebarHeader className="h-12 justify-center border-b border-sidebar-border">
         <Link
           href="/dashboard"
           aria-label="QuantEdge home"

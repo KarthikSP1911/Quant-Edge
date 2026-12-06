@@ -15,7 +15,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <MarketStatusBanner />
           <AppTopbar />
         </div>
-        <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-8 lg:px-10">{children}</div>
+        <div className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-4 sm:px-6 sm:py-5">
+          {children}
+        </div>
       </SidebarInset>
       <ChatWidget />
     </SidebarProvider>

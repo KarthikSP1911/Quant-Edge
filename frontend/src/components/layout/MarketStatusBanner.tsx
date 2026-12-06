@@ -39,8 +39,8 @@ export default function MarketStatusBanner() {
   if (!message) return null
 
   return (
-    <div className="flex items-center gap-3 bg-[var(--color-accent-blue)] px-4 py-2.5 text-sm font-medium text-white sm:px-6">
-      <div className="flex flex-1 items-center justify-center gap-2 pl-6">
+    <div className="flex items-center gap-3 bg-[var(--color-accent-blue)] px-4 py-1.5 text-xs font-medium text-white sm:px-6">
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
         <svg
           width="15"
           height="15"
@@ -58,7 +58,9 @@ export default function MarketStatusBanner() {
             strokeLinejoin="round"
           />
         </svg>
-        <p className="min-w-0">{message}</p>
+        <p className="min-w-0 truncate" title={message}>
+          {message}
+        </p>
       </div>
       <button
         type="button"

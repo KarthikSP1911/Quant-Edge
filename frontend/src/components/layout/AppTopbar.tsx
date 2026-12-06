@@ -18,8 +18,8 @@ export default function AppTopbar() {
   const { title, nested } = describePath(pathname)
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-page-bg)]/80 px-3 backdrop-blur-md sm:px-4">
-      <SidebarTrigger className="size-9" />
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-page-bg)]/80 px-3 backdrop-blur-md sm:px-4">
+      <SidebarTrigger className="size-8" />
       <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
 
       {nested && (
@@ -40,7 +40,7 @@ export default function AppTopbar() {
           variant="outline"
           onClick={() => setPaletteOpen(true)}
           aria-label="Search pages and stocks"
-          className="h-9 gap-2 bg-[var(--color-card-bg)] px-2.5 text-[var(--color-text-secondary)] sm:w-64 sm:justify-start"
+          className="h-8 gap-2 bg-[var(--color-card-bg)] px-2.5 text-[var(--color-text-secondary)] sm:w-64 sm:justify-start"
         >
           <Search className="size-4" />
           <span className="hidden text-sm font-normal sm:inline">Search…</span>
