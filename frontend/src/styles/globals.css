@@ -1,5 +1,12 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
 
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Brand tokens (CLAUDE.md). Every page reads these, so dark mode only redefines them under .dark.
+ * shadcn/ui's token names (background, primary, muted, sidebar, ...) are mapped onto them below.
+ */
 :root {
   --color-page-bg: #f8fafc;
   --color-card-bg: #ffffff;
@@ -13,6 +20,23 @@
   --color-profit: #16a34a;
   --color-loss: #dc2626;
   --color-warning: #f59e0b;
+  color-scheme: light;
+}
+
+.dark {
+  --color-page-bg: #0b1120;
+  --color-card-bg: #111827;
+  --color-sidebar-hover: #1e293b;
+  --color-border: #263244;
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #94a3b8;
+  --color-text-muted: #64748b;
+  --color-accent-blue: #3b82f6;
+  --color-accent-light: #172554;
+  --color-profit: #22c55e;
+  --color-loss: #f87171;
+  --color-warning: #fbbf24;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -29,6 +53,41 @@
   --color-loss: var(--color-loss);
   --color-warning: var(--color-warning);
   --font-sans: var(--font-inter);
+
+  /* shadcn/ui tokens */
+  --color-background: var(--color-page-bg);
+  --color-foreground: var(--color-text-primary);
+  --color-card: var(--color-card-bg);
+  --color-card-foreground: var(--color-text-primary);
+  --color-popover: var(--color-card-bg);
+  --color-popover-foreground: var(--color-text-primary);
+  --color-primary: var(--color-accent-blue);
+  --color-primary-foreground: #ffffff;
+  --color-secondary: var(--color-sidebar-hover);
+  --color-secondary-foreground: var(--color-text-primary);
+  --color-muted: var(--color-sidebar-hover);
+  --color-muted-foreground: var(--color-text-secondary);
+  --color-accent: var(--color-sidebar-hover);
+  --color-accent-foreground: var(--color-text-primary);
+  --color-destructive: var(--color-loss);
+  --color-input: var(--color-border);
+  --color-ring: var(--color-accent-blue);
+  --color-sidebar: var(--color-card-bg);
+  --color-sidebar-foreground: var(--color-text-secondary);
+  --color-sidebar-primary: var(--color-accent-blue);
+  --color-sidebar-primary-foreground: #ffffff;
+  --color-sidebar-accent: var(--color-sidebar-hover);
+  --color-sidebar-accent-foreground: var(--color-text-primary);
+  --color-sidebar-border: var(--color-border);
+  --color-sidebar-ring: var(--color-accent-blue);
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
 }
 
 html {
