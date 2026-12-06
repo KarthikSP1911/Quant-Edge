@@ -26,6 +26,8 @@ Think of it like a **flight simulator, but for investing**.
 8. **Top up pretend money** using a **test** payment (no real card is charged).
 9. **See a risk forecast** for each company – "calm", "normal" or "stormy" for the coming week – and get a pop-up if something you own is about to get stormy.
 10. **Copy holdings from another app** by uploading a screenshot – the app reads it and lets you check every row before anything is saved.
+11. **Set alerts** – "tell me if Apple goes above $200" – and get a pop-up (or an email/chat message) when it happens.
+12. **Test a trading rule on the past** – e.g. "buy when the short-term average crosses above the long-term one" – and see whether it would have beaten simply holding the whole market.
 
 ## Everyday analogies
 

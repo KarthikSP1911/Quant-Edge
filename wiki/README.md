@@ -1,6 +1,6 @@
 # QuantEdge Interview Wiki
 
-A study kit for explaining **QuantEdge** (AI-powered stock research and simulated trading platform) in fresher full-stack / Java interviews. Everything is based on the real code in this repo; guesses are marked `TODO: confirm`. Repo counts were last refreshed on 2026-12-05 (21 tables, 28 migrations, 34 REST endpoints, 26 GraphQL queries) and now cover the multi-agent research desk, price alerts, the Neo4j graph, the ML risk forecaster and the strategy backtester.
+A study kit for explaining **QuantEdge** (AI-powered stock research and simulated trading platform) in fresher full-stack / Java interviews. Everything is based on the real code in this repo; guesses are marked `TODO: confirm`. Repo counts were last refreshed on 2026-12-06 (21 tables, 28 migrations, 34 REST endpoints, 26 GraphQL queries, 347 commits) and now cover the multi-agent research desk, price alerts, the Neo4j graph, the ML risk forecaster, the strategy backtester and the shadcn/ui + dark-mode UI.
 
 ## Files
 

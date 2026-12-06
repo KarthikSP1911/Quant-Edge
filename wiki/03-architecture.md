@@ -13,7 +13,7 @@
 - **Backend ⇄ Redis (Upstash REST)** – cache-first for market data; cache failure = cache miss, never an error (`RedisCacheClient`).
 - **Backend ⇄ Kafka** – _internal only_: price events → matching engine → trade events → SSE.
 - **Backend ⇄ Groq / Qdrant / Finnhub / Twelve Data / Alpha Vantage / Razorpay** – external services. Groq serves three models: text, vision and Whisper speech-to-text.
-- **Optional add-ons, each behind a flag and off by default:** **n8n** (the backend POSTs a signed webhook when a price alert fires), **Neo4j** (a graph projection rebuildable from Postgres), and the **Python ML service** (the backend sends it price bars once per weekday and stores the risk forecasts it returns). Nothing in the core app depends on them being up.
+- **Optional add-ons, each behind a flag and off by default:** **n8n** (the backend POSTs a signed webhook when a price alert fires), **Neo4j** (a graph projection rebuildable from Postgres), and the **Python ML service** (the backend sends it price bars once per weekday and stores the risk forecasts it returns, and sends it bars on demand to run a strategy backtest). Nothing in the core app depends on them being up.
 - **nginx** (one-host deploy) puts frontend and backend behind a single origin so the refresh cookie is first-party.
 
 It is a **modular monolith**: one Spring Boot process; "Market Data / Orders / AI / Wallet / Matcher" are packages, not microservices (the README diagram caption says the same).
@@ -289,13 +289,13 @@ Quant Edge/
 ├── render.yaml                Render Blueprint (hosted deploy)
 ├── lefthook.yml               git hooks (lint, format, tests, commitlint)
 ├── nginx/nginx.conf           single-origin proxy (SSE-aware)
-├── docs/                      index (README), api-contract, deploy, docker, nginx, n8n, integration decisions, ML
+├── docs/                      index (README), api-contract, deploy, docker, nginx, n8n, integration decisions, ML, backtester
 ├── wiki/                      this interview study kit
 ├── n8n/workflows/             importable price-alert workflow (optional)
-├── ml/                        Python FastAPI + LightGBM risk forecaster (optional)
-│   ├── quantedge_ml/          feature code shared by training and serving
+├── ml/                        Python FastAPI: LightGBM risk forecaster + backtest engine (optional)
+│   ├── quantedge_ml/          feature code shared by training and serving; backtest.py
 │   ├── training/              fetch history, build features, walk-forward train
-│   ├── app/main.py            FastAPI service (/health, /v1/volatility/predict, /v1/model/card)
+│   ├── app/main.py            FastAPI service (/health, /v1/volatility/predict, /v1/model/card, /v1/backtest/run)
 │   ├── artifacts/             committed model, metrics, plots
 │   └── tests/                 pytest
 ├── backend/                   Spring Boot (Maven)

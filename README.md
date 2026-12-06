@@ -93,6 +93,8 @@ Kafka carries order-matching events internally and is never touched by the front
   $1 = 10 credits rate; no real money ever moves. HMAC-verified server-side, backed by an
   idempotent webhook.
 - **Secure auth** — Spring Security with Google OAuth2 and JWT access/refresh tokens.
+- **App shell** — shadcn/ui components, a collapsible sidebar, a Ctrl/Cmd+K command palette and
+  light/dark themes; charts follow the theme. See [frontend/README.md](frontend/README.md).
 - **Cache-first data layer** — Redis-backed caching (prices, charts, news, indicators, profiles) in
   front of Finnhub / Twelve Data / Alpha Vantage, so ~90% of page loads never hit an external API.
 - **Price alerts _(webhook delivery optional, `N8N_ENABLED`)_** — set price-above/below,
@@ -1307,7 +1309,8 @@ forecasts — see [ML Risk Forecaster](#ml-risk-forecaster-optional).
 /backend    → Spring Boot 4 (Java 21), Maven — REST + GraphQL API, Kafka producer/consumer,
               Flyway migrations, Spring AI (Groq) chat + multi-agent research desk
 /frontend   → Next.js 16 (App Router, TypeScript, Tailwind) — see frontend/README.md
-/ml         → Python 3.11 FastAPI + LightGBM risk forecaster, training code and committed artifacts
+/ml         → Python 3.11 FastAPI: LightGBM risk forecaster, backtest engine, training code and
+              committed artifacts
 /n8n        → importable price-alert workflow (see docs/n8n-setup.md)
 /nginx      → single-origin reverse proxy config (see docs/nginx.md)
 /docs       → design and operations docs (index: docs/README.md)

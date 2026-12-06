@@ -28,7 +28,7 @@ Versions come from `backend/pom.xml`, `frontend/package.json`, `ml/requirements.
 | **Java 21**                                    | Language      | Records, virtual threads (`Executors.newVirtualThreadPerTaskExecutor()` in `OrderMatcherService`, `Thread.ofVirtual()` in `ResearchAgentController`) | LTS, modern features                                                  | Kotlin, Node                                                                           |
 | **Spring Boot 4.0.7**                          | Framework     | DI, web, security, scheduling, actuator                                                                                                              | Mature ecosystem; I wanted to learn enterprise Java                   | Quarkus, NestJS                                                                        |
 | **Spring Web (MVC)**                           | REST          | 17 controllers under `controller/` for **writes**                                                                                                    | Simple request/response                                               | WebFlux                                                                                |
-| **Spring for GraphQL**                         | Reads         | `schema.graphqls` + `resolver/` (24 queries)                                                                                                         | Frontend asks exactly the fields it needs (dashboard = many joins)    | REST + DTOs, tRPC                                                                      |
+| **Spring for GraphQL**                         | Reads         | `schema.graphqls` + `resolver/` (26 queries)                                                                                                         | Frontend asks exactly the fields it needs (dashboard = many joins)    | REST + DTOs, tRPC                                                                      |
 | **SSE (`SseEmitter`)**                         | Push          | Order fills, price/risk alerts, agent trace                                                                                                          | One-way push is enough; simpler than WebSocket                        | WebSocket, polling                                                                     |
 | **Spring Security + JJWT 0.12.5**              | Auth          | Stateless JWT filter, BCrypt, Google OAuth2 client                                                                                                   | Standard, battle-tested                                               | Keycloak, Auth0, Clerk                                                                 |
 | **Spring Data JPA (Hibernate)**                | ORM           | Entities in `entity/`, repositories in `repository/`                                                                                                 | Less boilerplate SQL                                                  | JDBC Template, jOOQ                                                                    |
@@ -72,8 +72,8 @@ Versions come from `backend/pom.xml`, `frontend/package.json`, `ml/requirements.
 | ----------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------- |
 | **n8n Community Edition** (`N8N_ENABLED`) | Delivers price-alert notifications (email/Telegram/Slack) from a signed webhook | Channels are configured in a UI, not code; the backend only sends one HMAC-signed POST | Direct SMTP/Slack SDK calls |
 | **Neo4j 5 Community** (`NEO4J_ENABLED`)   | Company/Sector/News/ResearchNote graph, rebuildable from Postgres               | Relationship queries ("related companies") are natural in Cypher                       | Recursive SQL CTEs          |
-| **Python 3.11 + FastAPI** (`ML_ENABLED`)  | Stateless `ml/` service serving the risk model                                  | The ML ecosystem is in Python; FastAPI is small and typed                              | ONNX model inside the JVM   |
-| **LightGBM 4** (+ pandas, numpy)          | 5-day volatility forecast, TreeSHAP explanations                                | Strong on tabular data, trains in seconds on CPU, built-in exact SHAP                  | XGBoost, GARCH, HAR-RV      |
+| **Python 3.11 + FastAPI** (`ML_ENABLED`)  | Stateless `ml/` service: risk model + backtest engine                           | The ML ecosystem is in Python; FastAPI is small and typed                              | ONNX model inside the JVM   |
+| **LightGBM 4** (+ pandas, numpy)          | 5-day volatility forecast, TreeSHAP explanations; pandas runs the backtests     | Strong on tabular data, trains in seconds on CPU, built-in exact SHAP                  | XGBoost, GARCH, HAR-RV      |
 
 ## Dev tools
 
@@ -84,7 +84,7 @@ Versions come from `backend/pom.xml`, `frontend/package.json`, `ml/requirements.
 | **Spotless (palantir-java-format) + Checkstyle** | Java style gates in `mvn verify`                                                                                |
 | **JaCoCo**                                       | Coverage gate (currently 40%, TODO raise to 80%)                                                                |
 | **JUnit 5, Mockito, Testcontainers**             | Unit + integration tests                                                                                        |
-| **pytest**                                       | ML service API and feature tests (`ml/tests/`)                                                                  |
+| **pytest**                                       | ML service API, feature and backtest tests (`ml/tests/`)                                                        |
 | **Git**                                          | Branch-per-feature, `--no-ff` merges                                                                            |
 
 ## Deployment
@@ -99,10 +99,11 @@ Versions come from `backend/pom.xml`, `frontend/package.json`, `ml/requirements.
 
 ## Doc mismatches to know about (interviewers may spot them)
 
-These were fixed in the docs on 2026-12-05, but interviewers reading an older copy may spot them:
+These were fixed in the docs on 2026-12-05 and 2026-12-06, but interviewers reading an older copy may spot them:
 
 - CLAUDE.md used to say "Spring Boot 3.x", "Java 17+" and "KRaft, no Zookeeper". The code uses **Spring Boot 4.0.7** on **Java 21**, and the local `docker-compose.yml` runs Kafka with **ZooKeeper** (hosted Kafka is Aiven).
 - README used to say pending trades are "in-memory"; the code stores them in the `pending_actions` table (`PendingOrderService` + migration V21).
-- Price alerts are backend + API only: there is no frontend page for creating them yet.
+- Older docs said price alerts were backend + API only. There is now an `/alerts` page, and stock pages can create alerts too.
+- Older docs said shadcn/ui wasn't installed and the app had a top nav and a light theme only. It now uses shadcn/ui, a collapsible sidebar, a Ctrl/Cmd+K command palette and light/dark themes.
 
 See also: [03-architecture.md](03-architecture.md), [06-interview-question-bank.md](06-interview-question-bank.md) (tech-stack section).

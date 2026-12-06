@@ -25,7 +25,7 @@
 **Follow-ups:**
 
 - _Why simulated?_ "So I could focus on engineering problems like concurrency and safety without regulation or real money."
-- _How big is it?_ "21 tables, 28 migrations, 34 REST endpoints and 26 GraphQL queries, about 50 backend test files plus Python tests for the ML service."
+- _How big is it?_ "21 tables, 28 migrations, 34 REST endpoints and 26 GraphQL queries, about 60 backend test files plus Python tests for the ML service."
   **Red flag:** Listing every technology without saying what _you_ did or why.
 
 ### T2. Why this project and why this stack?
@@ -166,7 +166,7 @@
 ### Q18. How did you test the project?
 
 **Difficulty:** Medium
-**Answer:** "About 50 backend test files with roughly 240 `@Test` methods, plus pytest for the ML service: pure unit tests (`OrderTriggerEvaluatorTest`, `PnlCalculationServiceTest`), Mockito service tests, resolver tests, security tests, and Testcontainers-based integration tests (`AuthSecurityIT`, `OrderMatcherIntegrationIT`, `ResearchAgentOrchestratorIT`). `mvn test` uses an H2 profile for speed. On the ML side, a test changes every future bar and checks no feature changes, so there's no lookahead. Coverage gate is 40% right now; CI workflow exists but is commented out."
+**Answer:** "About 60 backend test files with roughly 290 `@Test` methods, plus pytest for the ML service: pure unit tests (`OrderTriggerEvaluatorTest`, `PnlCalculationServiceTest`), Mockito service tests, resolver tests, security tests, and Testcontainers-based integration tests (`AuthSecurityIT`, `OrderMatcherIntegrationIT`, `ResearchAgentOrchestratorIT`). `mvn test` uses an H2 profile for speed. On the ML side, a test changes every future bar and checks no feature changes, so there's no lookahead. Coverage gate is 40% right now; CI workflow exists but is commented out."
 **Follow-ups:** _Why only 40%?_ "Context tests couldn't boot at first; I lowered the gate temporarily (comment in `pom.xml`) and plan to raise it."
 **Red flag:** Overstating coverage.
 
