@@ -80,7 +80,7 @@ export default function ResearchAgentInline() {
                 onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
                 placeholder="Enter a ticker symbol, e.g. AAPL"
                 autoComplete="off"
-                className="w-full rounded-md border border-[var(--color-border)] bg-white px-4 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+                className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)] px-4 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:outline-none"
               />
 
               {showSuggestions && suggestions.length > 0 && (
@@ -130,7 +130,7 @@ export default function ResearchAgentInline() {
               onChange={(e) => setObjective(e.target.value)}
               maxLength={500}
               placeholder="Optional question, e.g. Is the breakout supported by the latest earnings?"
-              className="flex-1 rounded-md border border-[var(--color-border)] bg-white px-4 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:outline-none"
+              className="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)] px-4 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:outline-none"
             />
           </div>
           <AttachmentChips attachments={uploads.attachments} onRemove={uploads.remove} />

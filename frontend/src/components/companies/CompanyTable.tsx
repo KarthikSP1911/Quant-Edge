@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Star } from 'lucide-react'
 import type { Company } from '@/types/company'
 import { useAddToWatchlist, useRemoveFromWatchlist, useWatchlist } from '@/hooks/useWatchlist'
 import CompanyLogo from './CompanyLogo'
@@ -48,7 +49,7 @@ function WatchlistToggle({ symbol }: { symbol: string }) {
           : 'text-[var(--color-text-muted)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-text-secondary)]'
       }`}
     >
-      {isWatched ? '★' : '☆'}
+      <Star className={`size-4 ${isWatched ? 'fill-current' : ''}`} />
     </button>
   )
 }

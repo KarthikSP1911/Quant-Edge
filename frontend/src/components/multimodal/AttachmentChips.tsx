@@ -1,5 +1,6 @@
 'use client'
 
+import { X } from 'lucide-react'
 import type { Attachment } from '@/types/multimodal'
 
 const KIND_LABEL: Record<Attachment['kind'], string> = {
@@ -35,9 +36,9 @@ export default function AttachmentChips({ attachments, onRemove }: AttachmentChi
               type="button"
               onClick={() => onRemove(a.id)}
               aria-label={`Remove ${a.originalFilename ?? 'attachment'}`}
-              className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--color-text-secondary)] hover:bg-white hover:text-[var(--color-text-primary)]"
+              className="flex h-4 w-4 items-center justify-center rounded-full text-[var(--color-text-secondary)] hover:bg-[var(--color-card-bg)] hover:text-[var(--color-text-primary)]"
             >
-              ✕
+              <X className="size-3" />
             </button>
           )}
         </li>

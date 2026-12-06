@@ -38,7 +38,7 @@ export default function RunHistory({ selectedId, onSelect }: RunHistoryProps) {
                 className={`w-full rounded-md border px-3 py-2 text-left transition-colors ${
                   run.id === selectedId
                     ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-light)]'
-                    : 'border-[var(--color-border)] bg-white hover:bg-[var(--color-sidebar-hover)]'
+                    : 'border-[var(--color-border)] bg-[var(--color-card-bg)] hover:bg-[var(--color-sidebar-hover)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-sm">

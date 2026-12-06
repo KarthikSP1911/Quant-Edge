@@ -197,7 +197,7 @@ export default function Hero() {
                 x: { duration: 0.6, delay: 0.55, ease: [0.22, 1, 0.36, 1] },
                 y: { duration: 3.2, delay: 1.2, repeat: Infinity, ease: 'easeInOut' },
               }}
-              className="absolute -top-6 -left-6 -z-10 hidden cursor-default items-center gap-3 rounded-xl border border-[var(--color-border)] bg-white px-4 py-3 shadow-lg shadow-slate-900/10 sm:flex"
+              className="absolute -top-6 -left-6 -z-10 hidden cursor-default items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-bg)] px-4 py-3 shadow-lg shadow-slate-900/10 sm:flex"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-accent-light)] text-xs font-bold text-[var(--color-accent-blue)]">
                 AA
@@ -217,7 +217,7 @@ export default function Hero() {
                 x: { duration: 0.6, delay: 0.7, ease: [0.22, 1, 0.36, 1] },
                 y: { duration: 3.6, delay: 1.4, repeat: Infinity, ease: 'easeInOut' },
               }}
-              className="absolute -bottom-6 -right-4 hidden cursor-default items-center gap-3 rounded-xl border border-[var(--color-border)] bg-white px-4 py-3 shadow-lg shadow-slate-900/10 sm:flex"
+              className="absolute -bottom-6 -right-4 hidden cursor-default items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-bg)] px-4 py-3 shadow-lg shadow-slate-900/10 sm:flex"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-accent-light)] text-xs font-bold text-[var(--color-accent-blue)]">
                 MS
