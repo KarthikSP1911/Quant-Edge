@@ -106,7 +106,7 @@ Wallet top-up writes its own audit row because the webhook has no `SecurityConte
 ## Module 5 – GraphQL reads
 
 **Files:** `backend/src/main/resources/graphql/schema.graphqls`, `…/resolver/*Resolver.java`.
-Example (`PortfolioResolver`): `@QueryMapping public PortfolioSummaryResponse portfolio(@AuthenticationPrincipal User user)`. 24 queries (companies, stockDetail, dashboard, portfolio, orders, activityTimeline, stockComparison, portfolioTimeMachine, chatHistory, pendingOrder, researchNotes, walletTransactions, alerts, relatedCompanies, companyNewsGraph, and five ML risk queries: riskForecast, riskForecastHistory, riskRanking, portfolioRisk, modelCard). No mutations: every write is REST. Frontend helpers live in `frontend/src/lib/graphql/`, wrapped by React Query hooks in `src/hooks/`.
+Example (`PortfolioResolver`): `@QueryMapping public PortfolioSummaryResponse portfolio(@AuthenticationPrincipal User user)`. 26 queries (companies, stockDetail, dashboard, portfolio, orders, activityTimeline, stockComparison, portfolioTimeMachine, chatHistory, pendingOrder, researchNotes, walletTransactions, alerts, relatedCompanies, companyNewsGraph, and five ML risk queries: riskForecast, riskForecastHistory, riskRanking, portfolioRisk, modelCard, and backtestRuns / backtestRun). No mutations: every write is REST. Frontend helpers live in `frontend/src/lib/graphql/`, wrapped by React Query hooks in `src/hooks/`.
 Why GraphQL for reads: the dashboard needs positions + quotes + watchlist in one trip; the UI picks fields.
 
 ---
@@ -181,7 +181,7 @@ Step phases (`AgentStepPhase`): `PLAN`, `TOOL_CALL`, `OBSERVATION`, `REPLAN`, `V
 
 ## Module 9c – Optional add-ons: price alerts, knowledge graph
 
-- **Price alerts** (`AlertEvaluationService`, `NotificationDispatcher`): a second Kafka consumer group on `stock-prices` evaluates alerts (it can never break order matching). Double-firing is prevented by an **atomic DB claim** (`UPDATE … WHERE last_fired_at < cooldown`), not a cache. The fire and a `notification_outbox` row are written in **one transaction** (transactional outbox); a dispatcher sends an **HMAC-signed** webhook to n8n with retries and backoff, behind `N8N_ENABLED`. Backend + API only: no frontend page yet.
+- **Price alerts** (`AlertEvaluationService`, `NotificationDispatcher`): a second Kafka consumer group on `stock-prices` evaluates alerts (it can never break order matching). Double-firing is prevented by an **atomic DB claim** (`UPDATE … WHERE last_fired_at < cooldown`), not a cache. The fire and a `notification_outbox` row are written in **one transaction** (transactional outbox); a dispatcher sends an **HMAC-signed** webhook to n8n with retries and backoff, behind `N8N_ENABLED`. Alerts are managed on the `/alerts` page (or from a stock page) and a fire shows a live toast via the `alert-fired` SSE event.
 - **Knowledge graph** (`…/graph/`): Neo4j nodes for Company/Sector/NewsArticle/ResearchNote, written with idempotent `MERGE`, read with parameterized Cypher (`relatedCompanies`, `companyNewsGraph`). Every bean is conditional on `NEO4J_ENABLED`; the graph can be rebuilt from Postgres via an admin endpoint.
 
 ---
@@ -198,6 +198,18 @@ Step phases (`AgentStepPhase`): `PLAN`, `TOOL_CALL`, `OBSERVATION`, `REPLAN`, `V
 
 ---
 
+## Module 9e – Strategy backtester
+
+**Files:** `ml/quantedge_ml/backtest.py`, `controller/BacktestController.java`, `service/BacktestService.java`, `ml/MlBacktestClient.java`, `resolver/BacktestResolver.java`; frontend `app/(app)/backtest/page.tsx`, `components/backtest/*`, `hooks/useBacktests.ts`.
+
+- **What it does:** tests a long-only rule (`SMA_CROSS`, `RSI_BAND`, `BREAKOUT`, `BUY_AND_HOLD`) on up to 10 years of one stock's daily bars and compares it with holding SPY: equity and drawdown curves, trades, Sharpe/Sortino/max drawdown/beta/alpha.
+- **No look-ahead:** the signal at day t's close fills at day t+1's open, with slippage and commission. A test changes every bar after a date and checks nothing earlier moves.
+- **Flow:** `POST /api/v1/backtests` (REST, because it saves a row) validates the spec, loads bars + up to 400 warm-up bars through the cache-first `DailyBarsService`, calls the ML service's `/v1/backtest/run`, and stores the result in `backtest_runs` (newest 50 per user kept). History is read via GraphQL (`backtestRuns`, `backtestRun`).
+- **One spec, three layers:** a discriminated union on `type` in TypeScript, a sealed `StrategySpec` in Java and pydantic in Python, with identical parameter bounds.
+- **Flag:** reuses `ML_ENABLED`; off means the POST returns 503. Full write-up: [docs/strategy-backtester.md](../docs/strategy-backtester.md).
+
+---
+
 ## Module 10 – Time Machine, comparison, exports
 
 - `TimeMachineService`: replays all `OrderExecution`s up to a date (`TransactionReplayer`), prices holdings with historical candles, ranks best/worst decisions. Cash = **hard-coded 10,000 start + replayed cash delta** (so wallet top-ups are not reflected – known gap).
@@ -208,10 +220,10 @@ Step phases (`AgentStepPhase`): `PLAN`, `TOOL_CALL`, `OBSERVATION`, `REPLAN`, `V
 
 ## Module 11 – Frontend structure
 
-- **Routing:** `src/app/(app)/*` (dashboard, companies, stocks/[symbol], orders, portfolio, portfolio/time-machine, watchlist, compare, activity, wallet, research, chat, model) share `layout.tsx`: a collapsible `AppSidebar` (shadcn Sidebar), `AppTopbar` (back control, theme menu, Ctrl/Cmd+K `CommandPalette`), `MarketStatusBanner`, `OrderStreamListener` and `ChatWidget`. next-themes switches light/dark via the `--color-*` tokens. `(auth)/login|register` and `oauth2/callback` are public.
+- **Routing:** `src/app/(app)/*` (dashboard, companies, stocks/[symbol], orders, portfolio, portfolio/time-machine, watchlist, compare, activity, alerts, wallet, research, chat, model, backtest) share `layout.tsx`: a collapsible `AppSidebar` (shadcn Sidebar), `AppTopbar` (back control, theme menu, Ctrl/Cmd+K `CommandPalette`), `MarketStatusBanner`, `OrderStreamListener` and `ChatWidget`. next-themes switches light/dark via the `--color-*` tokens. `(auth)/login|register` and `oauth2/callback` are public.
 - **State:** server state = React Query (`Providers`, `staleTime: 60_000`); form state = react-hook-form; no global store (the `stores/` folder only has `.gitkeep`).
 - **Hooks:** one hook per feature (`useDashboard`, `usePlaceOrder`, `useOrderStream`…) so components stay presentational.
-- **SSE:** `lib/sse/orderStream.ts` builds `EventSource(.../api/orders/stream?token=…)` and listens for `order-fill` and `risk-alert`.
+- **SSE:** `lib/sse/orderStream.ts` builds `EventSource(.../api/orders/stream?token=…)` and listens for `order-fill`, `risk-alert` and `alert-fired`.
 - **Config:** `lib/config.ts` – `API_BASE_URL` (empty = relative, same-origin) and `DIRECT_BACKEND_URL` for SSE/OAuth.
 
 ---

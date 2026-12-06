@@ -27,7 +27,7 @@ Tips: speak slowly, one idea per sentence, pause after the hook. Don't memorise 
 >
 > Then the **AI layer** with Spring AI and Groq. There's a chat assistant with tools and a research agent with a plan–act–observe loop, step and time guardrails, and a RAG knowledge base in Qdrant. The key design rule is that the **LLM can only _stage_ a trade**. Executing it needs an authenticated request from a button the user clicks – so safety doesn't depend on the prompt. The research agent is a **supervisor over specialist agents** – chart vision, document analysis, market data and a verifier that checks what the vision model read against real price data.
 >
-> Finally, an optional **Python FastAPI service** runs a **LightGBM** model that forecasts each stock's volatility for the next week. I evaluated it **walk-forward** over 17 years against standard baselines like HAR-RV, and it beats them.
+> Finally, an optional **Python FastAPI service** runs a **LightGBM** model that forecasts each stock's volatility for the next week. I evaluated it **walk-forward** over 17 years against standard baselines like HAR-RV, and it beats them. The same service runs a **strategy backtester** that fills each signal at the next day's open, so a rule can't use information it wouldn't have had.
 >
 > For auth I used **JWT access tokens plus rotating refresh tokens in httpOnly cookies** with reuse detection. It's containerised with Docker, nginx and a Render blueprint."
 
@@ -35,7 +35,7 @@ Tips: speak slowly, one idea per sentence, pause after the hook. Don't memorise 
 
 - "How do you avoid double-filling an order?" → row lock + `status == OPEN` re-check; explain idempotency.
 - "Why Kafka for a simulation?" → decoupling + replay + I wanted hands-on streaming; honest trade-off: a simple in-process queue would also work at this scale.
-- "What would you change?" → move rate limiter to Redis, add optimistic locking on the balance, real CI, a UI for price alerts.
+- "What would you change?" → move rate limiter to Redis, add optimistic locking on the balance, real CI, raise test coverage to 80%.
 - "Why predict volatility and not price?" → direction is near a coin flip; volatility clusters, so it's forecastable and checkable against strong baselines.
 - "How do you know the model isn't leaking the future?" → walk-forward splits with an embargo, a test that changes future bars and checks no feature moves, and a shuffled-target run that scores R² below zero.
 

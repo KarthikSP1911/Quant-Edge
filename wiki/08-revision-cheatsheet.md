@@ -20,8 +20,8 @@ Next.js 16 / React 19 / TypeScript / Tailwind / React Query → Spring Boot 4 (J
 | DB tables / migrations                              | 21 / 28 (V1–V28)                                                                                               |
 | REST endpoints / GraphQL queries / REST controllers | 34 (incl. 2 SSE) / 26 / 17                                                                                     |
 | Seeded companies; starting balance                  | 20; $10,000                                                                                                    |
-| Tests                                               | 52 backend test files, ~238 `@Test` + 8 pytest; JaCoCo gate 40% (target 80%)                                   |
-| Commits; dates                                      | 302; 2026-08-07 → 2026-12-05                                                                                   |
+| Tests                                               | 59 backend test files, ~288 `@Test` + 18 pytest; JaCoCo gate 40% (target 80%)                                  |
+| Commits; dates                                      | 347; 2026-08-07 → 2026-12-06                                                                                   |
 | Access / refresh token life                         | 15 min / 7 days                                                                                                |
 | Login lockout                                       | 5 failures → 15 min (in-memory)                                                                                |
 | Cache TTLs                                          | price 15 min · news 1 h · profile/indicators/fundamentals 24 h                                                 |
@@ -30,6 +30,7 @@ Next.js 16 / React 19 / TypeScript / Tailwind / React Query → Spring Boot 4 (J
 | Multi-agent budget; uploads                         | 14 LLM calls per run (all agents) · ≤5 attachments · PDF ≤10 MB/30 pages · bytes purged after 7 days           |
 | ML model                                            | LightGBM, 15 features, 5-day horizon; walk-forward 17 years; RMSE 0.490 vs HAR-RV 0.514; regime macro-F1 0.447 |
 | ML schedule; portfolio VaR                          | 22:30 UTC Mon–Fri; 1-day 95% VaR = 1.645·σ$/√252                                                               |
+| Backtester                                          | 4 strategies · ≤10-year window · next-open fills · 5 bps default slippage · newest 50 runs kept                |
 | RAG                                                 | MiniLM 384-dim; chunk 800 / overlap 120; news sync 06:00 daily; 90-day retention                               |
 | Wallet rate                                         | $1 = 10 credits                                                                                                |
 | Performance numbers                                 | **none measured** – don't invent any (`TODO: measure`)                                                         |
@@ -91,5 +92,4 @@ JWT (signed, not encrypted) · refresh-token rotation · httpOnly cookie · CORS
 | Prices only every 15 min                           | "Free API limits; simulator; would use a streaming feed in production."        |
 | Heavy AI-assisted development                      | "I can explain every module; here are bugs I debugged myself."                 |
 | Not deployed                                       | "Deploy-ready (Docker, nginx, Render blueprint); `TODO: deploy`."              |
-| Price alerts have no UI                            | "Backend, API and SSE event are done and tested; the page is next."            |
 | Regime classifier only modest (macro-F1 0.447)     | "I report it honestly; the volatility forecast itself beats strong baselines." |
