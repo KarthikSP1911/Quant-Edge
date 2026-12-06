@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   CandlestickSeries,
-  ColorType,
   createChart,
   LineSeries,
   type IChartApi,
   type ISeriesApi,
   type UTCTimestamp,
 } from 'lightweight-charts'
+import { chartThemeOptions, LIGHT_CHART, useChartPalette } from '@/lib/chartTheme'
 import type { Candle } from '@/types/stock'
 import { computeBollingerBands } from '@/lib/utils/indicators'
 import { uploadAttachment } from '@/lib/api/multimodal'
@@ -39,6 +39,7 @@ export default function PriceChart({
   const [chartRun, setChartRun] = useState<{ attachmentId: string; key: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
+  const palette = useChartPalette()
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const bollingerSeriesRef = useRef<ISeriesApi<'Line'>[]>([])
 
@@ -48,19 +49,10 @@ export default function PriceChart({
 
     const chart = createChart(container, {
       height: 360,
-      layout: {
-        background: { type: ColorType.Solid, color: '#FFFFFF' },
-        textColor: '#64748B',
-        fontFamily: 'var(--font-sans), Inter, sans-serif',
-      },
-      grid: {
-        vertLines: { color: '#E2E8F0' },
-        horzLines: { color: '#E2E8F0' },
-      },
-      rightPriceScale: { borderColor: '#E2E8F0' },
+      ...chartThemeOptions(LIGHT_CHART),
       // timeVisible lets the axis show HH:MM for intraday (1D) candles instead of
       // collapsing every bar in the day down to the same date label.
-      timeScale: { borderColor: '#E2E8F0', timeVisible: true, secondsVisible: false },
+      timeScale: { borderColor: LIGHT_CHART.border, timeVisible: true, secondsVisible: false },
     })
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
@@ -93,6 +85,11 @@ export default function PriceChart({
       bollingerSeriesRef.current = []
     }
   }, [])
+
+  // Repaint the chart chrome when the light/dark theme changes.
+  useEffect(() => {
+    chartRef.current?.applyOptions(chartThemeOptions(palette))
+  }, [palette])
 
   useEffect(() => {
     const candleSeries = candleSeriesRef.current
@@ -168,7 +165,7 @@ export default function PriceChart({
           type="button"
           onClick={() => void askAboutChart()}
           disabled={capturing || candles.length === 0}
-          className="absolute left-2 top-2 z-10 rounded-md border border-[var(--color-border)] bg-white/90 px-2.5 py-1 text-xs font-medium text-[var(--color-accent-blue)] shadow-sm transition-colors hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="absolute left-2 top-2 z-10 rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)]/90 px-2.5 py-1 text-xs font-medium text-[var(--color-accent-blue)] shadow-sm transition-colors hover:bg-[var(--color-accent-light)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {capturing ? 'Capturing...' : 'Ask about this chart'}
         </button>

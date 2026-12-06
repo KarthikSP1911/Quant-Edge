@@ -2,13 +2,13 @@
 
 import { useEffect, useRef } from 'react'
 import {
-  ColorType,
   createChart,
   LineSeries,
   type IChartApi,
   type ISeriesApi,
   type UTCTimestamp,
 } from 'lightweight-charts'
+import { chartThemeOptions, LIGHT_CHART, useChartPalette } from '@/lib/chartTheme'
 import type { ComparisonEntry } from '@/types/comparison'
 
 /**
@@ -42,6 +42,7 @@ export function toPercentChangeSeries(entry: ComparisonEntry): { time: string; v
 export default function ComparisonOverlayChart({ entries }: { entries: ComparisonEntry[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
+  const palette = useChartPalette()
   const seriesRef = useRef<ISeriesApi<'Line'>[]>([])
 
   useEffect(() => {
@@ -50,17 +51,7 @@ export default function ComparisonOverlayChart({ entries }: { entries: Compariso
 
     const chart = createChart(container, {
       height: 380,
-      layout: {
-        background: { type: ColorType.Solid, color: '#FFFFFF' },
-        textColor: '#64748B',
-        fontFamily: 'var(--font-sans), Inter, sans-serif',
-      },
-      grid: {
-        vertLines: { color: '#E2E8F0' },
-        horzLines: { color: '#E2E8F0' },
-      },
-      rightPriceScale: { borderColor: '#E2E8F0' },
-      timeScale: { borderColor: '#E2E8F0' },
+      ...chartThemeOptions(LIGHT_CHART),
       localization: {
         priceFormatter: (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(1)}%`,
       },
@@ -86,6 +77,11 @@ export default function ComparisonOverlayChart({ entries }: { entries: Compariso
       seriesRef.current = []
     }
   }, [])
+
+  // Repaint the chart chrome when the light/dark theme changes.
+  useEffect(() => {
+    chartRef.current?.applyOptions(chartThemeOptions(palette))
+  }, [palette])
 
   useEffect(() => {
     const chart = chartRef.current
