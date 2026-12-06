@@ -47,7 +47,7 @@ export function AuthInput({
       </span>
       <input
         {...props}
-        className="w-full rounded-md border border-[var(--color-border)] bg-white px-3.5 py-2 text-sm text-[var(--color-text-primary)] shadow-sm outline-none transition-colors placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:ring-2 focus:ring-[var(--color-accent-light)]"
+        className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)] px-3.5 py-2 text-sm text-[var(--color-text-primary)] shadow-sm outline-none transition-colors placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:ring-2 focus:ring-[var(--color-accent-light)]"
       />
     </label>
   )
@@ -112,7 +112,7 @@ export function AuthLayout({
           <Logo variant="full" size={32} />
         </Link>
 
-        <div className="flex min-h-[490px] flex-col justify-center rounded-2xl border border-[var(--color-border)] bg-white p-7 shadow-xl shadow-slate-900/5">
+        <div className="flex min-h-[490px] flex-col justify-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-bg)] p-7 shadow-xl shadow-slate-900/5">
           <p className="text-xs font-semibold tracking-wide text-[var(--color-accent-blue)] uppercase">
             {eyebrow}
           </p>

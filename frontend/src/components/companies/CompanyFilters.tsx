@@ -38,7 +38,7 @@ export default function CompanyFilters({
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search by symbol or company name"
           aria-label="Search companies"
-          className="w-full rounded-md border border-[var(--color-border)] bg-white py-2 pr-3 pl-9 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:ring-1 focus:ring-[var(--color-accent-blue)] focus:outline-none"
+          className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)] py-2 pr-3 pl-9 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-accent-blue)] focus:ring-1 focus:ring-[var(--color-accent-blue)] focus:outline-none"
         />
       </div>
 
@@ -46,7 +46,7 @@ export default function CompanyFilters({
         value={sector}
         onChange={(e) => onSectorChange(e.target.value)}
         aria-label="Filter by sector"
-        className="rounded-md border border-[var(--color-border)] bg-white px-3 py-2 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:ring-1 focus:ring-[var(--color-accent-blue)] focus:outline-none sm:w-56"
+        className="rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)] px-3 py-2 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:ring-1 focus:ring-[var(--color-accent-blue)] focus:outline-none sm:w-56"
       >
         <option value="All">All Sectors</option>
         {sectors.map((s) => (

@@ -80,7 +80,7 @@ function LoginForm() {
       <button
         type="button"
         onClick={handleGoogleLogin}
-        className="flex w-full items-center justify-center gap-2.5 rounded-md border border-[var(--color-border)] bg-white py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)] active:scale-[0.99]"
+        className="flex w-full items-center justify-center gap-2.5 rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)] py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)] active:scale-[0.99]"
       >
         <GoogleIcon />
         Continue with Google

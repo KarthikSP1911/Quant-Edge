@@ -1,11 +1,28 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
+import { ChevronsUpDown, History, LogOut, Wallet } from 'lucide-react'
 import { getCurrentUser, logout } from '@/lib/auth/api'
 import { clearAccessToken, getAccessToken } from '@/lib/auth/tokens'
-import { useOutsideClick } from '@/hooks/useOutsideClick'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  useSidebar,
+} from '@/components/ui/sidebar'
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/)
@@ -14,11 +31,11 @@ function initials(name: string) {
   return (first + last).toUpperCase() || '?'
 }
 
+/** The signed-in user's card at the foot of the sidebar, with account links and sign-out. */
 export default function UserMenu() {
   const router = useRouter()
-  const [open, setOpen] = useState(false)
+  const { isMobile } = useSidebar()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
 
   const { data: user } = useQuery({
     queryKey: ['currentUser'],
@@ -30,8 +47,6 @@ export default function UserMenu() {
     retry: false,
     staleTime: 5 * 60 * 1000,
   })
-
-  useOutsideClick(menuRef, open, () => setOpen(false))
 
   const handleLogout = async () => {
     setIsLoggingOut(true)
@@ -46,39 +61,73 @@ export default function UserMenu() {
   }
 
   if (!user) {
-    return <div className="h-9 w-9 animate-pulse rounded-full bg-[var(--color-sidebar-hover)]" />
+    return (
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuSkeleton showIcon />
+        </SidebarMenuItem>
+      </SidebarMenu>
+    )
   }
 
   return (
-    <div className="relative" ref={menuRef}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-label="Account menu"
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-accent-light)] text-xs font-semibold text-[var(--color-accent-blue)] transition-transform hover:scale-105 active:scale-95"
-      >
-        {initials(user.name)}
-      </button>
-
-      {open && (
-        <div className="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-lg border border-[var(--color-border)] bg-white shadow-lg shadow-slate-900/10">
-          <div className="border-b border-[var(--color-border)] px-4 py-3">
-            <p className="truncate text-sm font-medium text-[var(--color-text-primary)]">
-              {user.name}
-            </p>
-            <p className="truncate text-xs text-[var(--color-text-secondary)]">{user.email}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            disabled={isLoggingOut}
-            className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-medium text-[var(--color-loss)] transition-colors hover:bg-[var(--color-sidebar-hover)] disabled:opacity-60"
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              size="lg"
+              aria-label="Account menu"
+              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+            >
+              <Avatar className="size-8 rounded-lg">
+                <AvatarFallback className="rounded-lg bg-[var(--color-accent-light)] text-xs font-semibold text-[var(--color-accent-blue)]">
+                  {initials(user.name)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium text-[var(--color-text-primary)]">
+                  {user.name}
+                </span>
+                <span className="truncate text-xs text-[var(--color-text-secondary)]">
+                  {user.email}
+                </span>
+              </div>
+              <ChevronsUpDown className="ml-auto size-4" />
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+            side={isMobile ? 'bottom' : 'right'}
+            align="end"
+            sideOffset={4}
           >
-            {isLoggingOut ? 'Signing out…' : 'Sign out'}
-          </button>
-        </div>
-      )}
-    </div>
+            <DropdownMenuLabel className="font-normal">
+              <p className="truncate text-sm font-medium">{user.name}</p>
+              <p className="truncate text-xs text-[var(--color-text-secondary)]">{user.email}</p>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/wallet">
+                <Wallet /> Wallet
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/activity">
+                <History /> Activity log
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={isLoggingOut}
+              onSelect={() => void handleLogout()}
+            >
+              <LogOut /> {isLoggingOut ? 'Signing out…' : 'Sign out'}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
   )
 }

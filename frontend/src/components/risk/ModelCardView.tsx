@@ -106,20 +106,33 @@ function Scatter({ model }: { model: ModelCard }) {
       role="img"
       aria-label="Predicted versus realized volatility, out-of-sample sample"
     >
-      <line x1={x(0)} y1={y(0)} x2={x(top)} y2={y(top)} stroke="#0F172A" strokeWidth={1} />
+      <line
+        x1={x(0)}
+        y1={y(0)}
+        x2={x(top)}
+        y2={y(top)}
+        stroke="var(--color-text-primary)"
+        strokeWidth={1}
+      />
       {model.scatter.map((p, i) => (
         <circle
           key={i}
           cx={x(p.predicted)}
           cy={y(p.realized)}
           r={2}
-          fill="#2563EB"
+          fill="var(--color-accent-blue)"
           fillOpacity={0.35}
         />
       ))}
-      <line x1={pad} y1={size - pad} x2={size - 8} y2={size - pad} stroke="#E2E8F0" />
-      <line x1={pad} y1={8} x2={pad} y2={size - pad} stroke="#E2E8F0" />
-      <text x={size / 2} y={size - 8} textAnchor="middle" fontSize={10} fill="#64748B">
+      <line x1={pad} y1={size - pad} x2={size - 8} y2={size - pad} stroke="var(--color-border)" />
+      <line x1={pad} y1={8} x2={pad} y2={size - pad} stroke="var(--color-border)" />
+      <text
+        x={size / 2}
+        y={size - 8}
+        textAnchor="middle"
+        fontSize={10}
+        fill="var(--color-text-secondary)"
+      >
         predicted
       </text>
       <text
@@ -127,12 +140,12 @@ function Scatter({ model }: { model: ModelCard }) {
         y={size / 2}
         textAnchor="middle"
         fontSize={10}
-        fill="#64748B"
+        fill="var(--color-text-secondary)"
         transform={`rotate(-90 10 ${size / 2})`}
       >
         realized
       </text>
-      <text x={x(top)} y={y(top) - 4} textAnchor="end" fontSize={9} fill="#94A3B8">
+      <text x={x(top)} y={y(top) - 4} textAnchor="end" fontSize={9} fill="var(--color-text-muted)">
         {Math.round(top * 100)}%
       </text>
     </svg>

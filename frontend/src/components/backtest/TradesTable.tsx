@@ -11,9 +11,9 @@ export default function TradesTable({ trades }: { trades: BacktestTrade[] }) {
     )
   }
   return (
-    <div className="max-h-80 overflow-auto rounded-lg border border-[var(--color-border)] bg-white">
+    <div className="max-h-80 overflow-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-card-bg)]">
       <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-white">
+        <thead className="sticky top-0 bg-[var(--color-card-bg)]">
           <tr className="border-b border-[var(--color-border)] text-left text-xs font-medium tracking-wide text-[var(--color-text-secondary)] uppercase">
             <th className="px-4 py-2.5">Entry</th>
             <th className="px-4 py-2.5 text-right">Buy fill</th>

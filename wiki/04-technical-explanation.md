@@ -208,7 +208,7 @@ Step phases (`AgentStepPhase`): `PLAN`, `TOOL_CALL`, `OBSERVATION`, `REPLAN`, `V
 
 ## Module 11 – Frontend structure
 
-- **Routing:** `src/app/(app)/*` (dashboard, companies, stocks/[symbol], orders, portfolio, portfolio/time-machine, watchlist, compare, activity, wallet, research, chat, model) share `layout.tsx` with `OrderStreamListener`, `AppTopbar`, `MarketStatusBanner`, `ChatWidget`. `(auth)/login|register` and `oauth2/callback` are public.
+- **Routing:** `src/app/(app)/*` (dashboard, companies, stocks/[symbol], orders, portfolio, portfolio/time-machine, watchlist, compare, activity, wallet, research, chat, model) share `layout.tsx`: a collapsible `AppSidebar` (shadcn Sidebar), `AppTopbar` (back control, theme menu, Ctrl/Cmd+K `CommandPalette`), `MarketStatusBanner`, `OrderStreamListener` and `ChatWidget`. next-themes switches light/dark via the `--color-*` tokens. `(auth)/login|register` and `oauth2/callback` are public.
 - **State:** server state = React Query (`Providers`, `staleTime: 60_000`); form state = react-hook-form; no global store (the `stores/` folder only has `.gitkeep`).
 - **Hooks:** one hook per feature (`useDashboard`, `usePlaceOrder`, `useOrderStream`…) so components stay presentational.
 - **SSE:** `lib/sse/orderStream.ts` builds `EventSource(.../api/orders/stream?token=…)` and listens for `order-fill` and `risk-alert`.

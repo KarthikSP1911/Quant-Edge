@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Bell, Bot, FlaskConical, Star } from 'lucide-react'
 import { useState } from 'react'
 import OrderTicket from '@/components/trade/OrderTicket'
 import CreateAlertDialog from '@/components/alerts/CreateAlertDialog'
@@ -48,32 +49,36 @@ export default function ActionButtons({ symbol, price }: { symbol: string; price
         type="button"
         disabled={isToggling}
         onClick={toggleWatchlist}
-        className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
           isWatched
             ? 'border-[var(--color-accent-blue)] bg-[var(--color-accent-light)] text-[var(--color-accent-blue)]'
             : 'border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-[var(--color-sidebar-hover)]'
         }`}
       >
-        {isWatched ? '★ Watchlisted' : '☆ Add to Watchlist'}
+        <Star className={`size-4 ${isWatched ? 'fill-current' : ''}`} />
+        {isWatched ? 'Watchlisted' : 'Add to Watchlist'}
       </button>
       <button
         type="button"
         onClick={() => setShowResearch(true)}
-        className="rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)]"
+        className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)]"
       >
+        <Bot className="size-4" />
         Research this stock
       </button>
       <button
         type="button"
         onClick={() => setShowAlert(true)}
-        className="rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)]"
+        className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)]"
       >
-        🔔 Set alert
+        <Bell className="size-4" />
+        Set alert
       </button>
       <Link
         href={`/backtest?symbol=${encodeURIComponent(symbol)}`}
-        className="rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)]"
+        className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)]"
       >
+        <FlaskConical className="size-4" />
         Backtest this stock
       </Link>
 

@@ -1,8 +1,13 @@
+'use client'
+
+import AnimatedNumber from '@/components/ui/AnimatedNumber'
 import { formatPrice, formatChangePercent } from '@/lib/utils/format'
 
-export function SummaryTile({ label, value }: { label: string; value: string }) {
+const formatSignedPrice = (value: number) => `${value >= 0 ? '+' : ''}${formatPrice(value)}`
+
+export function SummaryTile({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-bg)] p-5">
+    <div className="flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-bg)] p-4 transition-shadow hover:shadow-md">
       <span className="text-xs font-medium text-[var(--color-text-secondary)]">{label}</span>
       <span className="text-xl font-semibold tabular-nums text-[var(--color-text-primary)]">
         {value}
@@ -24,17 +29,22 @@ export default function BalanceSummary({
 }) {
   const isPositive = dayChangeValue >= 0
   const changeColor = isPositive ? 'var(--color-profit)' : 'var(--color-loss)'
-  const sign = isPositive ? '+' : ''
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <SummaryTile label="Cash balance" value={formatPrice(cashBalance)} />
-      <SummaryTile label="Total net worth" value={formatPrice(netWorth)} />
-      <div className="flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-bg)] p-5">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      <SummaryTile
+        label="Cash balance"
+        value={<AnimatedNumber value={cashBalance} format={formatPrice} />}
+      />
+      <SummaryTile
+        label="Total net worth"
+        value={<AnimatedNumber value={netWorth} format={formatPrice} />}
+      />
+      <div className="col-span-2 flex flex-col gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-bg)] p-4 transition-shadow hover:shadow-md sm:col-span-1">
         <span className="text-xs font-medium text-[var(--color-text-secondary)]">Day change</span>
         <span className="text-xl font-semibold tabular-nums" style={{ color: changeColor }}>
-          {sign}
-          {formatPrice(dayChangeValue)} ({formatChangePercent(dayChangePercent)})
+          <AnimatedNumber value={dayChangeValue} format={formatSignedPrice} /> (
+          {formatChangePercent(dayChangePercent)})
         </span>
       </div>
     </div>

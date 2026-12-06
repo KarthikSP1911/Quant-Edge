@@ -1,13 +1,8 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import {
-  ColorType,
-  createChart,
-  LineSeries,
-  type IChartApi,
-  type UTCTimestamp,
-} from 'lightweight-charts'
+import { createChart, LineSeries, type IChartApi, type UTCTimestamp } from 'lightweight-charts'
+import { chartThemeOptions, LIGHT_CHART, useChartPalette } from '@/lib/chartTheme'
 import type { LinePoint } from '@/lib/utils/indicators'
 
 function toTime(isoString: string): UTCTimestamp {
@@ -28,6 +23,7 @@ export default function IndicatorPanel({
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
+  const palette = useChartPalette()
 
   useEffect(() => {
     const container = containerRef.current
@@ -35,17 +31,7 @@ export default function IndicatorPanel({
 
     const chart = createChart(container, {
       height: 120,
-      layout: {
-        background: { type: ColorType.Solid, color: '#FFFFFF' },
-        textColor: '#64748B',
-        fontFamily: 'var(--font-sans), Inter, sans-serif',
-      },
-      grid: {
-        vertLines: { color: '#E2E8F0' },
-        horzLines: { color: '#E2E8F0' },
-      },
-      rightPriceScale: { borderColor: '#E2E8F0' },
-      timeScale: { borderColor: '#E2E8F0' },
+      ...chartThemeOptions(LIGHT_CHART),
     })
     chartRef.current = chart
 
@@ -66,6 +52,11 @@ export default function IndicatorPanel({
       chartRef.current = null
     }
   }, [])
+
+  // Repaint the chart chrome when the light/dark theme changes.
+  useEffect(() => {
+    chartRef.current?.applyOptions(chartThemeOptions(palette))
+  }, [palette])
 
   useEffect(() => {
     const chart = chartRef.current

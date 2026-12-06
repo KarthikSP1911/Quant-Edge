@@ -31,7 +31,7 @@ export default function AlertsTable({ alerts, onToggle, onDelete }: AlertsTableP
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-[var(--color-border)] bg-white">
+    <div className="overflow-x-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-card-bg)]">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-[var(--color-border)] text-left text-xs font-medium tracking-wide text-[var(--color-text-secondary)] uppercase">

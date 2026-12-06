@@ -244,7 +244,7 @@
 ### Q32. What is the Next.js App Router? What are route groups?
 
 **Difficulty:** Easy
-**Answer:** "File-system routing in `src/app`. `(app)` and `(auth)` are route groups – folders in parentheses organise routes and layouts without changing the URL. `(app)/layout.tsx` provides the topbar, chat widget and SSE listener to all logged-in pages."
+**Answer:** "File-system routing in `src/app`. `(app)` and `(auth)` are route groups – folders in parentheses organise routes and layouts without changing the URL. `(app)/layout.tsx` provides the sidebar, header, chat widget and SSE listener to all logged-in pages."
 
 ### Q33. What is AOP?
 

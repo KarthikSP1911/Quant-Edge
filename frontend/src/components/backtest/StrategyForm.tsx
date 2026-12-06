@@ -14,7 +14,7 @@ import {
 import type { RunBacktestInput, StrategyType } from '@/types/backtest'
 
 const fieldClass =
-  'w-full rounded-md border border-[var(--color-border)] bg-white px-3 py-2 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none'
+  'w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card-bg)] px-3 py-2 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent-blue)] focus:outline-none'
 const labelClass = 'flex flex-col gap-1.5 text-sm font-medium text-[var(--color-text-primary)]'
 
 interface StrategyFormProps {
@@ -68,7 +68,7 @@ export default function StrategyForm({ initialSymbol, running, onRun }: Strategy
   return (
     <form
       onSubmit={submit}
-      className="flex flex-col gap-4 rounded-lg border border-[var(--color-border)] bg-white p-4"
+      className="flex flex-col gap-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-card-bg)] p-4"
     >
       <label className={labelClass}>
         Stock

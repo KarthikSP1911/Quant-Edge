@@ -1,104 +1,57 @@
 'use client'
 
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import { useState } from 'react'
-import Logo from '@/components/shared/Logo'
-import UserMenu from './UserMenu'
+import { usePathname, useRouter } from 'next/navigation'
+import { ArrowLeft, Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
+import { SidebarTrigger } from '@/components/ui/sidebar'
+import CommandPalette from './CommandPalette'
+import ThemeToggle from './ThemeToggle'
+import { describePath } from './navigation'
 
-const navLinks = [
-  { href: '/dashboard', label: 'Dashboard' },
-  { href: '/companies', label: 'Companies' },
-  { href: '/orders', label: 'Orders' },
-  { href: '/alerts', label: 'Alerts' },
-  { href: '/research', label: 'Research' },
-  { href: '/backtest', label: 'Backtest' },
-  { href: '/model', label: 'Risk model' },
-  { href: '/wallet', label: 'Wallet' },
-]
-
+/** The bar above every app page: sidebar toggle, back control, page title, search and theme. */
 export default function AppTopbar() {
   const pathname = usePathname()
-  const [menuOpen, setMenuOpen] = useState(false)
-
-  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
+  const router = useRouter()
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const { title, nested } = describePath(pathname)
 
   return (
-    <header className="border-b border-[var(--color-border)] bg-[var(--color-page-bg)]/80 backdrop-blur-md">
-      <nav className="mx-auto flex h-16 max-w-7xl items-center gap-8 px-8 sm:px-12 lg:px-16">
-        <Link href="/dashboard" aria-label="QuantEdge home" className="shrink-0">
-          <Logo variant="full" size={26} />
-        </Link>
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-page-bg)]/80 px-3 backdrop-blur-md sm:px-4">
+      <SidebarTrigger className="size-8" />
+      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
 
-        <div className="hidden flex-1 items-center gap-2 lg:flex">
-          {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
-                isActive(link.href)
-                  ? 'bg-[var(--color-accent-light)] text-[var(--color-accent-blue)]'
-                  : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-text-primary)]'
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
-        </div>
+      {nested && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => router.back()}
+          className="gap-1 px-2 text-[var(--color-text-secondary)]"
+        >
+          <ArrowLeft className="size-4" />
+          <span className="hidden sm:inline">Back</span>
+        </Button>
+      )}
+      <p className="truncate text-sm font-semibold text-[var(--color-text-primary)]">{title}</p>
 
-        <div className="ml-auto flex items-center gap-3">
-          <UserMenu />
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-expanded={menuOpen}
-            aria-label="Toggle navigation"
-            className="flex h-9 w-9 items-center justify-center rounded-md border border-[var(--color-border)] text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-sidebar-hover)] active:scale-95 lg:hidden"
-          >
-            <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-              {menuOpen ? (
-                <path
-                  d="M2 2L16 16M16 2L2 16"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-              ) : (
-                <path
-                  d="M1 4H17M1 9H17M1 14H17"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-              )}
-            </svg>
-          </button>
-        </div>
-      </nav>
-
-      <div
-        className={`overflow-hidden border-t border-[var(--color-border)] transition-[max-height] duration-200 ease-in-out lg:hidden ${
-          menuOpen ? 'max-h-96' : 'max-h-0 border-t-0'
-        }`}
-      >
-        <div className="flex flex-col gap-1 px-8 py-3 sm:px-12">
-          {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              onClick={() => setMenuOpen(false)}
-              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                isActive(link.href)
-                  ? 'bg-[var(--color-accent-light)] text-[var(--color-accent-blue)]'
-                  : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-sidebar-hover)] hover:text-[var(--color-text-primary)]'
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
-        </div>
+      <div className="ml-auto flex items-center gap-1.5">
+        <Button
+          variant="outline"
+          onClick={() => setPaletteOpen(true)}
+          aria-label="Search pages and stocks"
+          className="h-8 gap-2 bg-[var(--color-card-bg)] px-2.5 text-[var(--color-text-secondary)] sm:w-64 sm:justify-start"
+        >
+          <Search className="size-4" />
+          <span className="hidden text-sm font-normal sm:inline">Search…</span>
+          <kbd className="ml-auto hidden rounded border border-[var(--color-border)] bg-[var(--color-sidebar-hover)] px-1.5 font-mono text-[10px] font-medium sm:inline">
+            Ctrl K
+          </kbd>
+        </Button>
+        <ThemeToggle />
       </div>
+
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </header>
   )
 }

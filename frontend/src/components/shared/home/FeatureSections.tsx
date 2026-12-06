@@ -51,7 +51,7 @@ function MicrosoftMark() {
   return (
     <svg
       viewBox="0 0 20 20"
-      className="h-full w-full rounded-full bg-white p-1.5"
+      className="h-full w-full rounded-full bg-[var(--color-card-bg)] p-1.5"
       aria-hidden="true"
     >
       <rect x="1" y="1" width="8.5" height="8.5" fill="#F35325" />
@@ -66,7 +66,7 @@ function GoogleMark() {
   return (
     <svg
       viewBox="0 0 18 18"
-      className="h-full w-full rounded-full border border-[var(--color-border)] bg-white p-1"
+      className="h-full w-full rounded-full border border-[var(--color-border)] bg-[var(--color-card-bg)] p-1"
       aria-hidden="true"
     >
       <path
@@ -154,7 +154,7 @@ function TopStocksVisual() {
         {TOP_STOCKS.map((stock) => (
           <div
             key={stock.ticker}
-            className="flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-white/70"
+            className="flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-[var(--color-card-bg)]/70"
           >
             <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full">
               <stock.Logo />
@@ -247,7 +247,7 @@ function AlternativeDataVisual() {
           viewport={{ once: true }}
           whileHover={{ scale: 1.05 }}
           transition={{ duration: 0.5, delay: 0.2 }}
-          className="absolute top-4 -right-2 flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-white px-3 py-2 shadow-lg shadow-slate-900/10 sm:right-2"
+          className="absolute top-4 -right-2 flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-bg)] px-3 py-2 shadow-lg shadow-slate-900/10 sm:right-2"
         >
           <div className="h-7 w-7 shrink-0 overflow-hidden rounded-full">
             <MicrosoftMark />
@@ -264,7 +264,7 @@ function AlternativeDataVisual() {
           viewport={{ once: true }}
           whileHover={{ scale: 1.05 }}
           transition={{ duration: 0.5, delay: 0.35 }}
-          className="absolute bottom-2 -left-2 flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-white px-3 py-2 shadow-lg shadow-slate-900/10 sm:left-2"
+          className="absolute bottom-2 -left-2 flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-bg)] px-3 py-2 shadow-lg shadow-slate-900/10 sm:left-2"
         >
           <div className="h-7 w-7 shrink-0 overflow-hidden rounded-full">
             <AppleMark />
