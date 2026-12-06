@@ -1,6 +1,7 @@
 'use client'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MotionConfig } from 'framer-motion'
 import { ThemeProvider, useTheme } from 'next-themes'
 import { useState } from 'react'
 import { Toaster } from 'sonner'
@@ -30,7 +31,10 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
+        {/* Animations follow the OS "reduce motion" setting. */}
+        <MotionConfig reducedMotion="user">
+          <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
+        </MotionConfig>
         <ThemedToaster />
       </QueryClientProvider>
     </ThemeProvider>
