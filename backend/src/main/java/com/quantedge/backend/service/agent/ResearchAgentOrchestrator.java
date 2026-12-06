@@ -462,15 +462,17 @@ public class ResearchAgentOrchestrator {
             sendTrace(sessionId, "planning", "Step budget reached, synthesizing final report from what's known...");
             messages.add(new UserMessage(
                     "You have used your available steps. Respond now with the best final answer you can "
-                            + "produce from the information already gathered, noting any gaps."));
+                            + "produce from the information already gathered, noting any gaps. Do not call "
+                            + "any tools; write the answer as plain text."));
             ctx.consumeLlmCall(true);
             OpenAiChatOptions forcedOptions = OpenAiChatOptions.builder()
                     .model(model)
                     .temperature(temperature)
                     .maxTokens(maxTokens)
                     .build();
+            // No tools on this call, so the history's tool calls go in as text (see withoutToolCalls).
             ChatResponse forcedResponse =
-                    chatModel.call(new Prompt(ReasoningContentSupport.strip(messages), forcedOptions));
+                    chatModel.call(new Prompt(ReasoningContentSupport.withoutToolCalls(messages), forcedOptions));
             finalReport = forcedResponse.getResult().getOutput().getText();
             finalStatus = AgentRunStatus.MAX_STEPS_REACHED;
         } else {
